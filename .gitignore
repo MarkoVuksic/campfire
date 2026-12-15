@@ -1,0 +1,5 @@
+node_modules/
+serviceAccountKey.json
+*.csv
+*-debug.log
+.firebase/

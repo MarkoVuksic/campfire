@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="hr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#1B1F2A">
+  <meta name="description" content="Razgovor s prijateljima koji gori samo dva sata.">
+  <title>Campfire</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+
+  <!-- Shared by the welcome screen and the menu -->
+  <template id="info-template">
+    <ul class="info">
+      <li>Ovo je studentski eksperiment na kolegiju Društvene mreže. Testiranje traje najmanje tri dana.</li>
+      <li>Bilježimo kada otvoriš aplikaciju i vatru, koliko poruka pošalješ i otvoriš li obavijest. Te podatke koristimo samo za analizu eksperimenta.</li>
+      <li>Google račun služi samo za prijavu. Ostali sudionici vide samo tvoje ime.</li>
+      <li>Sadržaj poruka ne analiziramo. Kad se vatra ugasi, sudionici ih više ne mogu čitati, a zatim se trajno brišu.</li>
+      <li>Svoj račun i podatke možeš obrisati u svakom trenutku u izborniku.</li>
+    </ul>
+  </template>
+
+  <main id="welcome" class="screen" hidden>
+    <header class="brand">
+      <img src="/icons/icon.svg" alt="" width="120" height="120">
+      <h1>Campfire</h1>
+      <p>Razgovor s prijateljima koji gori samo dva sata.</p>
+    </header>
+
+    <section id="ios-hint" class="card" hidden>
+      <h2>Prvo dodaj aplikaciju na početni zaslon</h2>
+      <p>U Safariju odaberi <strong>Dijeli → Dodaj na početni zaslon</strong>, a zatim otvori Campfire s početnog zaslona i ondje se prijavi. Inače obavijesti ne rade.</p>
+    </section>
+
+    <section>
+      <h2>Prije nego što počneš</h2>
+      <div data-info></div>
+    </section>
+
+    <form id="join-form">
+      <label for="access-code">Pristupni kod</label>
+      <input id="access-code" type="text" required autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <label class="check">
+        <input id="consent" type="checkbox" required>
+        <span>Pročitao/la sam i pristajem</span>
+      </label>
+      <button id="join" class="primary">Prijava Google računom</button>
+      <p id="join-error" class="error" role="alert"></p>
+    </form>
+  </main>
+
+  <main id="fire" class="screen" hidden>
+    <header class="bar">
+      <h1>Campfire</h1>
+      <button id="menu-open" class="icon-button" aria-label="Izbornik">
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </header>
+
+    <section id="push" class="card" hidden>
+      <p id="push-text" role="status"></p>
+      <button id="push-enable" class="primary">Uključi obavijesti</button>
+    </section>
+
+    <section id="out" hidden>
+      <img src="/icons/ugasena.svg" alt="" width="200" height="200">
+      <p>Vatra je ugašena. Javit ćemo ti kad se upali.</p>
+    </section>
+
+    <section id="burning" hidden>
+      <div class="status">
+        <h2 id="topic"></h2>
+        <p role="timer">Vatra se gasi za <strong id="countdown"></strong></p>
+      </div>
+      <ol id="messages" aria-label="Poruke" aria-live="polite" tabindex="0"></ol>
+      <form id="send-form">
+        <label for="text">Tvoja poruka</label>
+        <span id="counter">0/500</span>
+        <textarea id="text" rows="2" maxlength="500" required></textarea>
+        <button class="primary">Pošalji</button>
+        <p id="send-error" class="error" role="alert"></p>
+      </form>
+    </section>
+  </main>
+
+  <dialog id="menu" aria-labelledby="menu-title">
+    <h2 id="menu-title">Izbornik</h2>
+    <details>
+      <summary>O eksperimentu</summary>
+      <div data-info></div>
+    </details>
+    <button id="sign-out">Odjava</button>
+    <button id="delete-open">Obriši moj račun i podatke</button>
+    <button id="menu-close">Zatvori</button>
+  </dialog>
+
+  <dialog id="delete-dialog" aria-labelledby="delete-title">
+    <h2 id="delete-title">Obrisati račun i podatke?</h2>
+    <p>Trajno brišemo tvoj račun i sve zabilježene podatke o korištenju. Ovo se ne može poništiti. Poruke koje si već poslao/la nestaju kad se vatra ugasi.</p>
+    <p id="delete-error" class="error" role="alert"></p>
+    <button id="delete-confirm" class="primary">Da, obriši</button>
+    <button id="delete-cancel">Odustani</button>
+  </dialog>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,158 @@
+# Campfire
+
+Zajednički razgovor koji gori samo dva sata dnevno. Studentski prototip za kolegij Društvene mreže. Opis projekta je u [CAMPFIRE_SPEC.md](CAMPFIRE_SPEC.md).
+
+**Potrebno na računalu:** Node.js 24.12 ili noviji i, za lokalno testiranje, Java 21 ili novija. Zatim u mapi projekta:
+
+```
+npm install
+```
+
+## Postavljanje
+
+### 1. Firebase projekt
+
+1. Na [console.firebase.google.com](https://console.firebase.google.com) napravi novi projekt.
+2. U **Project settings → General → Your apps** dodaj web aplikaciju (ikona `</>`).
+3. Prikazani `firebaseConfig` prepiši u konstantu `CONFIG.firebase` na vrhu datoteke `public/app.js`.
+4. Poveži mapu s projektom:
+
+```
+npx firebase login
+npx firebase use --add
+```
+
+### 2. Google prijava
+
+1. **Authentication → Sign-in method → Google → Enable**.
+2. U **Authentication → Settings → Authorized domains** provjeri jesu li navedene domene `ID-PROJEKTA.firebaseapp.com` i `ID-PROJEKTA.web.app`. Ako koristiš vlastitu domenu, dodaj je.
+
+### 3. Baza, pravila i brisanje poruka
+
+1. **Firestore Database → Create database**, način rada *Production*, lokacija u Europi.
+2. Po želji promijeni pristupni kod u `firestore.rules` (funkcija `accessCode()`, zadano `VATRA2026`).
+3. Objavi pravila:
+
+```
+npx firebase deploy --only firestore:rules
+```
+
+4. Odaberi kako se poruke trajno brišu. U oba slučaja ih od trenutka gašenja vatre sudionici ne mogu čitati, jer to provode pravila.
+
+**Plan Spark (besplatno): ručno brisanje.** Firestore TTL [traži uključenu naplatu](https://firebase.google.com/docs/firestore/pricing), pa na Sparku ne radi. Nakon svake vatre pokreni naredbu s datumom te vatre:
+
+```
+npx firebase firestore:delete fires/2027-01-11/messages --recursive --force
+```
+
+Metrike se pritom ne gube, jer se računaju iz kolekcije `events`.
+
+**Plan Blaze (potrebna kartica): TTL.** U Google Cloud konzoli otvori **Firestore → Time-to-live → Create policy** i upiši kolekcijsku grupu `messages` i polje `expireAt`. Poruke se obično brišu unutar 24 sata od gašenja.
+
+### 4. Ključ za obavijesti
+
+1. **Project settings → Cloud Messaging → Web configuration → Web Push certificates → Generate key pair**.
+2. Javni ključ upiši u `CONFIG.vapidKey` u `public/app.js`.
+
+### 5. Objava aplikacije
+
+```
+npx firebase deploy --only hosting
+```
+
+Sudionicima pošalji adresu `https://ID-PROJEKTA.firebaseapp.com`. Nemoj slati `web.app`: prijava je pouzdanija kad je aplikacija na istoj domeni kao `authDomain`, osobito na iPhoneu.
+
+## Vođenje eksperimenta
+
+### 6. Raspored vatri i obavijesti
+
+1. U **Project settings → Service accounts → Generate new private key** preuzmi ključ i spremi ga u mapu projekta kao `serviceAccountKey.json`. Ta datoteka daje potpun pristup bazi: ne šalji je nikome. Git je već ignorira.
+2. Uredi `scripts/teme.txt` (jedna tema po retku, barem onoliko tema koliko ima dana).
+3. Napravi raspored:
+
+```
+node scripts/seed-fires.js --od 2027-01-11 --dana 5 --sati 16-22 --teme scripts/teme.txt
+```
+
+`--sati` je raspon u kojem se vatra može *upaliti*. Skripta ne prepisuje postojeće vatre. Ako želiš novi raspored, prvo obriši stare dokumente u `fires`.
+
+4. Za svaki redak ispisane tablice zakaži obavijest u **Firebase Console → Messaging → New campaign → Notifications**:
+   - naslov, npr. „Vatra je upaljena!“, i tekst, npr. „Gori samo dva sata. Pridruži se!“
+   - **Target:** web aplikacija Campfire
+   - **Scheduling:** datum i vrijeme iz stupca *Početak*, vremenska zona Europe/Zagreb
+
+Raspored ne otkrivaj sudionicima, jer vrijeme paljenja mora ostati iznenađenje.
+
+### 7. Metrike
+
+```
+node scripts/export-metrics.js
+```
+
+Nastaju dvije datoteke, prilagođene hrvatskom Excelu (točka-zarez i decimalni zarez).
+
+`metrike-vatre.csv`, jedan redak po vatri:
+
+| Stupac | Značenje |
+|---|---|
+| `sudionika` | računi otvoreni do kraja te vatre (obrisani računi ne ulaze) |
+| `pisalo`, `udio_pisalo` | koliko ih je poslalo barem jednu poruku |
+| `poruka`, `poruka_po_aktivnom` | ukupno i prosjek po onima koji su pisali |
+| `udio_poruka_top_20_posto` | udio poruka 20 % najaktivnijih od svih sudionika, najmanje 2 osobe |
+| `medijan_min_do_prve_poruke` | minute od paljenja do prve poruke, medijan po sudioniku |
+| `poruka_prvih_15_min` | učinak teme |
+| `udio_push_open` | udio sudionika koji su za vrijeme vatre otvorili obavijest |
+
+`metrike-zadrzavanje.csv`: koliko je sudionika aktivnih na datum prve vatre bilo aktivno i na datume sljedećih. Aktivan je tko je taj dan imao barem jedan događaj.
+
+Udjeli su zapisani od 0 do 1. Događaj `app_open` bilježi se i kad se korisnik vrati u aplikaciju koja je ostala otvorena u pozadini.
+
+**Prije pravog eksperimenta** obriši podatke internog testiranja, inače će ući u metrike. Ova naredba briše cijelu bazu, uključujući raspored, pa je pokreni prije koraka 6:
+
+```
+npx firebase firestore:delete --all-collections
+```
+
+### 8. Upute za ispitanike
+
+**Android (Chrome)**
+1. Otvori poveznicu koju si dobio/la.
+2. Izbornik (⋮) → **Dodaj na početni zaslon** → **Instaliraj**.
+3. Otvori Campfire s početnog zaslona, upiši pristupni kod i prijavi se Google računom.
+4. Dodirni **Uključi obavijesti** i dopusti ih.
+
+**iPhone (iOS 16.4 ili noviji)**
+1. Otvori poveznicu u **Safariju**.
+2. **Dijeli → Dodaj na početni zaslon → Dodaj**.
+3. Zatvori Safari i otvori Campfire **s početnog zaslona**. Tek se ondje prijavi.
+4. Dodirni **Uključi obavijesti** i dopusti ih.
+
+## Lokalno testiranje
+
+```
+npm run test:rules     # testovi sigurnosnih pravila
+npm run emulators      # aplikacija na http://localhost:5000, sučelje emulatora na http://localhost:4000
+```
+
+Na `localhost` aplikacija uvijek koristi emulatore, nikad pravu bazu. Vatru za probu dodaj u sučelju emulatora: dokument `fires/DANAŠNJI-DATUM` (npr. `2027-01-11`) s poljima `start` i `end` (timestamp) i `topic` (string). Na isti način u Firebase konzoli možeš pomaknuti `start` i `end` za interno testiranje na mobitelima.
+
+Skripte rade i s emulatorom ako je postavljena varijabla `FIRESTORE_EMULATOR_HOST=localhost:8080`. U PowerShellu: `$env:FIRESTORE_EMULATOR_HOST = "localhost:8080"`.
+
+Obavijesti se lokalno ne mogu primati dok nije upisan VAPID ključ.
+
+## Kriteriji gotovosti
+
+„Lokalno“ znači provjereno u Chromeu s Firebase emulatorima. Ostalo tim provjerava na mobitelima nakon objave.
+
+| # | Kriterij | Lokalno | Na mobitelima |
+|---|---|---|---|
+| 1 | Javni HTTPS link, instalacija na Android i iPhone | – | ☐ |
+| 2 | Bez točnog koda nema pristupa vatri | ✔ | ☐ |
+| 3 | Izvan vatre nema čitanja ni pisanja, ni izravno preko API-ja | ✔ (`npm run test:rules`) | – |
+| 4 | Poruka se na drugom uređaju pojavljuje unutar par sekundi | ✔ (dva preglednika) | ☐ |
+| 5 | Nakon gašenja poruke nestaju s ekrana i nisu dostupne | ✔ | ☐ |
+| 5b | Poruke su trajno obrisane iz baze (korak 3) | – | ☐ |
+| 6 | Obavijest iz konzole stiže, a klik bilježi `push_open` | djelomično (simulirana obavijest) | ☐ |
+| 7 | `events` i CSV su ispravni, podaci ostaju nakon ponovnog pokretanja | ✔ | ☐ |
+| 8 | Brisanje računa uklanja korisnikove podatke | ✔ | ☐ |
+| 9 | Stabilan rad kroz 2–3 uzastopne vatre | – | ☐ |

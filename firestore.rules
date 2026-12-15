@@ -1,0 +1,68 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // >>> CHANGE THE EXPERIMENT ACCESS CODE HERE <<<
+    function accessCode() {
+      return "VATRA2026";
+    }
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function isParticipant() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    match /users/{uid} {
+      allow get, delete: if isOwner(uid);
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['accessCode', 'consentAt', 'createdAt'])
+        && request.resource.data.accessCode == accessCode()
+        && request.resource.data.consentAt == request.time
+        && request.resource.data.createdAt == request.time;
+    }
+
+    match /fires/{fireId} {
+      allow read: if isParticipant();
+
+      function fire() {
+        return get(/databases/$(database)/documents/fires/$(fireId)).data;
+      }
+
+      // Server time only: the client clock is never trusted.
+      function isBurning() {
+        return fire().start <= request.time && request.time < fire().end;
+      }
+
+      match /messages/{messageId} {
+        allow read: if isParticipant() && isBurning();
+        allow create: if isParticipant() && isBurning()
+          && request.resource.data.keys().hasOnly(['uid', 'displayName', 'text', 'createdAt', 'expireAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.size() >= 1
+          && request.resource.data.displayName.size() <= 50
+          && request.resource.data.text is string
+          && request.resource.data.text.size() >= 1
+          && request.resource.data.text.size() <= 500
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.expireAt == fire().end;
+      }
+    }
+
+    match /events/{eventId} {
+      allow read, delete: if isOwner(resource.data.uid);
+      allow create: if isParticipant()
+        && request.resource.data.keys().hasOnly(['uid', 'fireId', 'type', 'at'])
+        && request.resource.data.uid == request.auth.uid
+        && (request.resource.data.fireId == null
+          || request.resource.data.fireId.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'))
+        && request.resource.data.type in ['app_open', 'fire_view', 'message_sent', 'push_open']
+        && request.resource.data.at == request.time;
+    }
+  }
+}

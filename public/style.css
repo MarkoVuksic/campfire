@@ -1,0 +1,127 @@
+:root {
+  --night: #1B1F2A;
+  --raised: #2A3040;
+  --ember: #E4572E;
+  --flame: #F2A541;
+  --text: #FFFFFF;
+  --muted: #C9CED8;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+
+html { background: var(--night); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body {
+  color: var(--text);
+  font: 1rem/1.5 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+
+h1, h2 { font-family: Georgia, serif; line-height: 1.25; }
+h1 { font-size: 1.5rem; }
+h2 { font-size: 1.25rem; }
+
+:focus-visible { outline: 3px solid var(--flame); outline-offset: 2px; }
+
+.screen {
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+           max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+}
+
+/* Font size of at least 16px stops iOS from zooming into focused fields */
+button, input, textarea { font: inherit; color: inherit; }
+
+button {
+  min-height: 48px;
+  padding: .625rem 1rem;
+  border: 1px solid var(--muted);
+  border-radius: .75rem;
+  background: transparent;
+  font-weight: 600;
+}
+button.primary { border-color: var(--flame); background: var(--flame); color: var(--night); }
+button:disabled { opacity: .6; }
+
+input[type=text], textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: .625rem .75rem;
+  border: 1px solid var(--muted);
+  border-radius: .75rem;
+  background: var(--raised);
+}
+
+.card { padding: 1rem; border-radius: .75rem; background: var(--raised); }
+.card h2 { margin-bottom: .25rem; }
+.error { color: var(--flame); }
+.error:empty { display: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+/* Welcome */
+#welcome { display: grid; gap: 1.5rem; }
+.brand { text-align: center; }
+.brand h1 { font-size: 2.25rem; }
+.brand p { color: var(--muted); }
+.info { display: grid; gap: .625rem; margin-top: .75rem; padding-left: 1.25rem; color: var(--muted); }
+.info ::marker { color: var(--ember); }
+#join-form { display: grid; gap: .75rem; }
+.check { display: flex; align-items: center; gap: .75rem; min-height: 48px; }
+.check input { flex: none; width: 24px; height: 24px; accent-color: var(--flame); }
+
+/* Fire */
+#fire { display: flex; flex-direction: column; gap: .75rem; height: 100dvh; }
+.bar { display: flex; align-items: center; justify-content: space-between; }
+.icon-button { display: grid; place-items: center; width: 48px; padding: 0; border: 0; }
+#push { display: grid; gap: .75rem; }
+
+#out { flex: 1; display: grid; place-content: center; justify-items: center; gap: 1rem; text-align: center; }
+#out p { max-width: 18rem; font: 1.375rem/1.4 Georgia, serif; }
+
+#burning { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: .75rem; }
+.status { padding-bottom: .75rem; border-bottom: 2px solid var(--ember); }
+.status p { color: var(--muted); }
+.status strong { color: var(--flame); font-variant-numeric: tabular-nums; }
+
+#messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: .625rem;
+  padding: 0;
+  list-style: none;
+}
+#messages li { position: relative; align-self: flex-start; max-width: 82%; }
+#messages li.own { align-self: flex-end; }
+#messages .name { font-size: .875rem; color: var(--muted); }
+#messages p {
+  padding: .5rem .75rem;
+  border-radius: .25rem 1rem 1rem 1rem;
+  background: var(--raised);
+  white-space: pre-wrap;
+}
+#messages .own p { border-radius: 1rem 1rem .25rem 1rem; background: var(--flame); color: var(--night); }
+
+#send-form { display: grid; grid-template-columns: 1fr auto; gap: .25rem .75rem; align-items: center; }
+#send-form label, #counter { font-size: .875rem; color: var(--muted); }
+#counter { text-align: right; font-variant-numeric: tabular-nums; }
+#send-form textarea { resize: none; }
+#send-form .error { grid-column: 1 / -1; }
+
+/* Menu and confirmation */
+dialog {
+  width: min(24rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 1.25rem;
+  border: 0;
+  border-radius: 1rem;
+  background: var(--raised);
+  color: var(--text);
+}
+dialog[open] { display: grid; gap: .75rem; }
+dialog::backdrop { background: rgb(0 0 0 / .6); }
+summary { display: flex; align-items: center; min-height: 48px; font-weight: 600; text-decoration: underline; }
