@@ -58,6 +58,9 @@
   <!-- Icons used on several places -->
   <svg hidden>
     <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 13l5 5L20 6"/></symbol>
     <symbol id="i-more" viewBox="0 0 24 24"><path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3.5"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/></symbol>
@@ -124,7 +127,10 @@
 
     <section id="chat-live" hidden>
       <p class="topic">Tema dana: <strong data-topic></strong></p>
-      <ol id="messages" aria-label="Poruke" aria-live="polite" tabindex="0"></ol>
+      <div class="messages-area">
+        <ol id="messages" aria-label="Poruke" aria-live="polite" tabindex="0"></ol>
+        <button id="to-bottom" aria-label="Na najnovije poruke" hidden><svg class="icon" aria-hidden="true"><use href="#i-down"/></svg><span id="unread"></span></button>
+      </div>
       <form id="send-form">
         <p id="send-error" class="error" role="alert"></p>
         <div class="composer">

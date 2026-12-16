@@ -1,0 +1,27 @@
+# Sends the "fire is lit" notification. See scripts/send-push.js.
+name: Obavijesti
+
+on:
+  schedule:
+    - cron: '7,22,37,52 8-21 * * *' # UTC, covers 10:00-22:00 in Zagreb with a margin
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  posalji:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --no-save --no-package-lock --omit=dev --ignore-scripts
+      - name: Pošalji obavijest
+        run: |
+          printf '%s' "$SERVICE_ACCOUNT" > serviceAccountKey.json
+          node scripts/send-push.js
+        env:
+          SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

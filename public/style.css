@@ -14,7 +14,7 @@
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
 
-html { background: var(--night); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html { overflow-x: clip; background: var(--night); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body {
   color: var(--text);
   font: 1rem/1.5 system-ui, sans-serif;
@@ -157,8 +157,13 @@ summary.row::after { content: ""; width: .5rem; height: .5rem; margin: 0 .375rem
 .topic { padding: .5rem 1rem; background: var(--night); border-bottom: 2px solid var(--ember); font-size: .9375rem; text-align: center; color: var(--muted); }
 .topic strong { color: var(--text); }
 
+/* minmax(0, 1fr) keeps long conversations inside the screen */
+.messages-area { position: relative; flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+#to-bottom { position: absolute; right: .75rem; bottom: .75rem; display: grid; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: var(--raised); box-shadow: 0 2px 8px rgb(0 0 0 / .5); animation: pop .18s ease-out; }
+#unread { position: absolute; top: -.25rem; right: -.125rem; min-width: 1.375rem; padding: 0 .375rem; border-radius: 1rem; background: var(--flame); color: var(--night); font-size: .8125rem; line-height: 1.375rem; }
+#unread:empty { display: none; }
+
 #messages {
-  flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -181,7 +186,8 @@ summary.row::after { content: ""; width: .5rem; height: .5rem; margin: 0 .375rem
 #messages .name { display: block; font-size: .875rem; font-weight: 600; color: var(--avatar); }
 #messages p { display: inline; white-space: pre-wrap; }
 /* The time sits in the bottom corner and wraps under the text only when it has to */
-#messages time { float: right; margin: .4375rem 0 0 .625rem; font-size: .75rem; line-height: 1.25; color: var(--muted); }
+#messages .meta { float: right; display: flex; align-items: center; gap: .25rem; margin: .4375rem 0 0 .625rem; font-size: .75rem; line-height: 1.25; color: var(--muted); }
+#messages .meta .icon { width: 14px; height: 14px; stroke-width: 2.5; }
 
 #send-form { display: grid; grid-template-columns: 1fr auto; gap: .25rem .5rem; align-items: end; padding: .375rem .5rem max(.5rem, env(safe-area-inset-bottom)); }
 #send-form .error { grid-column: 1 / -1; padding: 0 .75rem; }
@@ -216,3 +222,46 @@ dialog.page .bar { position: sticky; top: 0; z-index: 1; }
 .profile-name { font: 700 1.375rem/1.25 Georgia, serif; }
 .hint { font-size: .875rem; color: var(--muted); }
 [role=status]:empty { display: none; }
+
+/* Motion. Short and only on transform and opacity, so it stays smooth on older phones.
+   Everything is switched off for people who ask their phone for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  button, summary { transition: transform .12s ease-out, background-color .15s, opacity .15s; -webkit-tap-highlight-color: transparent; }
+  button:not(.row):active { transform: scale(.95); }
+  .icon-button:active { background: rgb(255 255 255 / .12); }
+  .row:active .avatar { transform: scale(.92); }
+  .avatar { transition: transform .12s ease-out; }
+  summary.row::after { transition: transform .2s; }
+  [open] > .row-body { animation: drop .2s ease-out; }
+
+  #chat { animation: from-right .24s cubic-bezier(.2, .8, .2, 1); }
+  #home { animation: from-left .24s cubic-bezier(.2, .8, .2, 1); }
+
+  #messages li.new { animation: bubble .2s ease-out; transform-origin: 0 100%; }
+  #messages li.own.new { transform-origin: 100% 100%; }
+
+  .send { transition: transform .18s cubic-bezier(.3, 1.6, .6, 1), background-color .18s, color .18s; }
+  #send-form:not(.ready) .send { transform: scale(.93); }
+  #send-form.ready .send:active { transform: scale(.8); }
+
+  .hero img { animation: flicker 2.6s ease-in-out infinite; transform-origin: 50% 80%; }
+
+  /* Pages slide in and out, confirmations grow. The display property waits for the end. */
+  dialog, dialog::backdrop { transition: opacity .2s, transform .24s cubic-bezier(.2, .8, .2, 1), overlay .24s allow-discrete, display .24s allow-discrete; }
+  dialog:not([open]) { opacity: 0; transform: scale(.94); }
+  dialog.page:not([open]) { opacity: 1; transform: translateX(100%); }
+  dialog:not([open])::backdrop { opacity: 0; }
+  @starting-style {
+    dialog[open] { opacity: 0; transform: scale(.94); }
+    dialog.page[open] { opacity: 1; transform: translateX(100%); }
+    dialog[open]::backdrop { opacity: 0; }
+  }
+}
+#send-form:not(.ready) .send { background: var(--raised); color: var(--muted); }
+
+@keyframes from-right { from { opacity: .4; transform: translateX(30%); } }
+@keyframes from-left { from { opacity: .4; transform: translateX(-12%); } }
+@keyframes bubble { from { opacity: 0; transform: translateY(12px) scale(.9); } }
+@keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
+@keyframes pop { from { opacity: 0; transform: scale(.6); } }
+@keyframes flicker { 0%, 100% { transform: scale(1); } 30% { transform: scale(1.03, 1.06); } 55% { transform: scale(.99, .97); } 80% { transform: scale(1.02, 1.04); } }

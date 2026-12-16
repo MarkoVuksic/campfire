@@ -59,6 +59,7 @@ let groups = [];             // the user's groups: { id, name, code }
 let chat = null;             // open conversation (a group or SHARED_CHAT), null = the list
 let fire = null;             // today's fire: { id, start, end, topic }
 let stopMessages = null;     // unsubscribe function while the fire burns
+let unread = 0;              // messages that arrived while the user was reading older ones
 let viewedFireId = null;     // fire_view is recorded once per fire
 
 // ---------- Events ----------
@@ -220,7 +221,9 @@ function messagesCollection() {
 function closeMessages() {
   stopMessages?.();
   stopMessages = null;
+  unread = 0;
   $('messages').replaceChildren();
+  show('to-bottom', false);
 }
 
 function formatRemaining(ms) {
@@ -254,18 +257,24 @@ async function listen() {
 
 function showChanges(snapshot) {
   const list = $('messages');
-  const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+  const first = !list.hasChildNodes();
+  const atBottom = isAtBottom();
   let ownAdded = false;
   // Apply only the differences, so screen readers announce just the new messages.
   for (const { type, doc: message, oldIndex, newIndex } of snapshot.docChanges()) {
-    if (type === 'modified' && oldIndex === newIndex) continue;
+    if (type === 'modified' && oldIndex === newIndex) {
+      showDelivery(list.children[newIndex], message);
+      continue;
+    }
     if (oldIndex !== -1) list.children[oldIndex].remove();
     if (newIndex !== -1) {
-      // A message that is still being sent has no server time yet, so it is estimated.
-      const item = messageItem(message.data({ serverTimestamps: 'estimate' }));
+      const item = messageItem(message);
+      item.classList.toggle('new', type === 'added' && !first);
       list.insertBefore(item, list.children[newIndex] ?? null);
     }
-    if (type === 'added' && message.data().uid === user.uid) ownAdded = true;
+    if (type !== 'added') continue;
+    if (message.data().uid === user.uid) ownAdded = true;
+    else if (!first && !atBottom) unread += 1;
   }
   // Show the name only on the first of several messages in a row from the same person.
   for (const item of list.children) {
@@ -273,12 +282,33 @@ function showChanges(snapshot) {
     item.classList.toggle('follow', follows);
     item.firstElementChild.classList.toggle('visually-hidden', follows || item.classList.contains('own'));
   }
-  if (atBottom || ownAdded) list.scrollTop = list.scrollHeight;
+  if (atBottom || ownAdded) scrollToBottom(!first);
+  updateToBottom();
 }
+
+function isAtBottom() {
+  const list = $('messages');
+  return list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+}
+
+function scrollToBottom(smooth) {
+  const list = $('messages');
+  const animate = smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  list.scrollTo({ top: list.scrollHeight, behavior: animate ? 'smooth' : 'instant' });
+}
+
+function updateToBottom() {
+  if (isAtBottom()) unread = 0;
+  show('to-bottom', !isAtBottom());
+  $('unread').textContent = unread || '';
+}
+$('messages').addEventListener('scroll', updateToBottom, { passive: true });
+$('to-bottom').addEventListener('click', () => scrollToBottom(true));
 
 const clock = new Intl.DateTimeFormat('hr-HR', { hour: '2-digit', minute: '2-digit' });
 
-function messageItem({ uid, displayName, text, createdAt }) {
+function messageItem(message) {
+  const { uid, displayName, text } = message.data();
   const own = uid === user.uid;
   const item = document.createElement('li');
   item.classList.toggle('own', own);
@@ -289,10 +319,35 @@ function messageItem({ uid, displayName, text, createdAt }) {
   name.textContent = own ? 'Ti' : displayName;
   const body = document.createElement('p');
   body.textContent = text;
-  const time = document.createElement('time');
-  time.textContent = clock.format(createdAt.toDate());
-  item.append(name, body, time);
+  const meta = document.createElement('span');
+  meta.className = 'meta';
+  meta.append(document.createElement('time'));
+  if (own) meta.append(icon('clock'));
+  item.append(name, body, meta);
+  showDelivery(item, message);
   return item;
+}
+
+// Own messages show a clock while they are being sent and a tick once the server has them.
+function showDelivery(item, message) {
+  // A message that is still being sent has no server time yet, so it is estimated.
+  const { createdAt } = message.data({ serverTimestamps: 'estimate' });
+  item.querySelector('time').textContent = clock.format(createdAt.toDate());
+  const state = item.querySelector('.meta svg');
+  if (!state) return;
+  const pending = message.metadata.hasPendingWrites;
+  state.firstElementChild.setAttribute('href', pending ? '#i-clock' : '#i-check');
+  state.setAttribute('aria-label', pending ? 'Šalje se' : 'Poslano');
+}
+
+function icon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('role', 'img');
+  const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+  use.setAttribute('href', `#i-${name}`);
+  svg.append(use);
+  return svg;
 }
 
 function personColor(id) {
@@ -314,6 +369,7 @@ function fillAvatar(element, { id, name }) {
 
 function updateCounter() {
   $('counter').textContent = `${$('text').value.length}/${MAX_LENGTH}`;
+  $('send-form').classList.toggle('ready', $('text').value.trim() !== '');
   $('text').style.height = 'auto'; // grow with the text, up to the limit in CSS
   $('text').style.height = `${$('text').scrollHeight}px`;
 }
