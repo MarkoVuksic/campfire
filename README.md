@@ -68,7 +68,7 @@ The interface is in Croatian.
 | Notifications | Firebase Cloud Messaging and a service worker |
 | Hosting | Firebase Hosting |
 | Scripts | Node.js with the Firebase Admin SDK |
-| Scheduled notifications | GitHub Actions |
+| Scheduled notifications and message deletion | GitHub Actions |
 | Tests | Firebase Emulator Suite and the Node.js test runner |
 
 ## How it was built
@@ -114,7 +114,7 @@ On `localhost` the app always uses the emulators, never the real database. Setti
 
 ## Limitations
 
-- **Permanent deletion is not automatic on the free plan.** Participants lose access the moment the fire goes out, but Firestore's automatic deletion needs a paid plan, so the team deletes messages with a command.
+- **Permanent deletion follows shortly after the fire goes out.** Participants lose access at that very moment, but Firestore's built-in expiry needs a paid plan, so a scheduled GitHub Actions workflow deletes the messages, usually within half an hour and at the latest the next morning.
 - **Screenshots cannot be prevented** in a web app.
 - **Notifications depend on GitHub Actions.** With no server of our own, a scheduled workflow sends them, and GitHub can occasionally start it late.
 - **The project team can technically read messages** in the database while a fire burns. They are not end-to-end encrypted.

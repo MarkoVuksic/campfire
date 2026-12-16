@@ -43,7 +43,7 @@ Avatari, slike, glasovne poruke, reakcije, uređivanje ili brisanje poruka, post
 | Prijava | Firebase Authentication (Google) |
 | Baza | Cloud Firestore |
 | Push | Firebase Cloud Messaging (web push, VAPID ključ) |
-| Brisanje poruka | Firestore TTL pravilo na polju `expireAt` |
+| Brisanje poruka | Firestore TTL pravilo na polju `expireAt` (traži plaćeni plan; na Sparku ga zamjenjuje `delete-messages.js` preko GitHub Actionsa) |
 
 Struktura projekta:
 

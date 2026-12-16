@@ -39,7 +39,9 @@ npx firebase deploy --only firestore:rules
 
 4. Odaberi kako se poruke trajno brišu. U oba slučaja ih od trenutka gašenja vatre sudionici ne mogu čitati, jer to provode pravila.
 
-**Plan Spark (besplatno): ručno brisanje.** Firestore TTL [traži uključenu naplatu](https://firebase.google.com/docs/firestore/pricing), pa na Sparku ne radi. Nakon svake vatre pokreni obje naredbe s datumom te vatre (prva briše zajedničku vatru, druga sve grupe):
+**Plan Spark (besplatno): GitHub Actions.** Firestore TTL [traži uključenu naplatu](https://firebase.google.com/docs/firestore/pricing), pa na Sparku ne radi. Umjesto njega isti automatski posao koji šalje obavijesti (korak 6) pokreće `scripts/delete-messages.js` i briše poruke svih ugašenih vatri, obično unutar pola sata, a najkasnije sljedeće jutro. Može se pokrenuti i s računala: `npm run delete-messages`.
+
+Ako skripta ne radi, isto rade ove dvije naredbe s datumom vatre (prva briše zajedničku vatru, druga sve grupe):
 
 ```
 npx firebase firestore:delete fires/2027-01-11/messages --recursive --force
@@ -173,7 +175,7 @@ Obavijesti se lokalno ne mogu primati dok nije upisan VAPID ključ.
 | 3 | Izvan vatre nema čitanja ni pisanja, ni izravno preko API-ja | ✔ (`npm run test:rules`) | – |
 | 4 | Poruka se na drugom uređaju pojavljuje unutar par sekundi | ✔ (dva preglednika) | ✔ |
 | 5 | Nakon gašenja poruke nestaju s ekrana i nisu dostupne | ✔ | ☐ |
-| 5b | Poruke su trajno obrisane iz baze (korak 3) | – | ☐ |
+| 5b | Poruke su trajno obrisane iz baze (korak 3) | ✔ | ☐ |
 | 6 | Obavijest iz konzole stiže, a klik bilježi `push_open` | djelomično (simulirana obavijest) | ✔ |
 | 7 | `events` i CSV su ispravni, podaci ostaju nakon ponovnog pokretanja | ✔ | ☐ |
 | 8 | Brisanje računa uklanja korisnikove podatke | ✔ | ☐ |

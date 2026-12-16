@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "emulators": "firebase emulators:start --project demo-campfire",
+    "delete-messages": "node scripts/delete-messages.js",
     "send-push": "node scripts/send-push.js",
     "test:rules": "firebase emulators:exec --only firestore --project demo-campfire \"node --test tests/rules.test.js\""
   },

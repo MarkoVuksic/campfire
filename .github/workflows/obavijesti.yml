@@ -1,16 +1,17 @@
-# Sends the "fire is lit" notification. See scripts/send-push.js.
-name: Obavijesti
+# Sends the "fire is lit" notification and deletes the messages of fires that have gone out.
+# See scripts/send-push.js and scripts/delete-messages.js.
+name: Obavijesti i brisanje poruka
 
 on:
   schedule:
-    - cron: '7,22,37,52 8-21 * * *' # UTC, covers 10:00-22:00 in Zagreb with a margin
+    - cron: '7,22,37,52 8-23 * * *' # UTC, from 9:00 to 1:00 in Zagreb
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  posalji:
+  vatra:
     runs-on: ubuntu-latest
     timeout-minutes: 55
     steps:
@@ -19,9 +20,12 @@ jobs:
         with:
           node-version: 24
       - run: npm install --no-save --no-package-lock --omit=dev --ignore-scripts
-      - name: Pošalji obavijest
-        run: |
-          printf '%s' "$SERVICE_ACCOUNT" > serviceAccountKey.json
-          node scripts/send-push.js
+      - name: Pripremi ključ
+        run: printf '%s' "$SERVICE_ACCOUNT" > serviceAccountKey.json
         env:
           SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Obriši poruke ugašenih vatri
+        run: node scripts/delete-messages.js
+      - name: Pošalji obavijest
+        if: ${{ !cancelled() }} # also when deleting failed
+        run: node scripts/send-push.js
