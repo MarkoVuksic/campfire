@@ -18,8 +18,9 @@
     <ul class="info">
       <li>Ovo je studentski eksperiment na kolegiju Društvene mreže. Testiranje traje najmanje tri dana.</li>
       <li>Bilježimo kada otvoriš aplikaciju i vatru, koliko poruka pošalješ i otvoriš li obavijest. Te podatke koristimo samo za analizu eksperimenta.</li>
-      <li>Google račun služi samo za prijavu. Ostali sudionici vide samo tvoje ime.</li>
+      <li>Google račun služi samo za prijavu. Ostali sudionici vide samo tvoje ime ili nadimak koji odabereš u izborniku.</li>
       <li>Sadržaj poruka ne analiziramo. Kad se vatra ugasi, sudionici ih više ne mogu čitati, a zatim se trajno brišu.</li>
+      <li>Poruke u grupi vide samo njezini članovi.</li>
       <li>Svoj račun i podatke možeš obrisati u svakom trenutku u izborniku.</li>
     </ul>
   </template>
@@ -53,49 +54,167 @@
     </form>
   </main>
 
-  <main id="fire" class="screen" hidden>
+  <!-- Icons used on several places -->
+  <svg hidden>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l3 3"/></symbol>
+    <symbol id="i-invite" viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-4 3-6 7-6s7 2 7 6M19 7v6M16 10h6"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12l16-8-6 16-3-6z"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.5-6 8-6s8 2 8 6"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17V11a6 6 0 0112 0v6l2 1H4zM10 21h4"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></symbol>
+    <symbol id="i-exit" viewBox="0 0 24 24"><path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+  </svg>
+
+  <!-- List of conversations -->
+  <main id="home" class="view" hidden>
     <header class="bar">
       <h1>Campfire</h1>
-      <button id="menu-open" class="icon-button" aria-label="Izbornik">
-        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      </button>
+      <button id="menu-open" class="icon-button" aria-label="Izbornik"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></button>
     </header>
 
-    <section id="push" class="card" hidden>
-      <p id="push-text" role="status"></p>
-      <button id="push-enable" class="primary">Uključi obavijesti</button>
-    </section>
+    <div class="scroll">
+      <section id="burning" class="hero" hidden>
+        <img src="/icons/icon.svg" alt="" width="72" height="72">
+        <div>
+          <h2 data-topic></h2>
+          <p role="timer">Vatra se gasi za <strong data-countdown></strong></p>
+        </div>
+      </section>
+      <section id="out" class="extinguished" hidden>
+        <img src="/icons/ugasena.svg" alt="" width="160" height="160">
+        <p>Vatra je ugašena. Javit ćemo ti kad se upali.</p>
+      </section>
 
-    <section id="out" hidden>
+      <section id="push" class="card" hidden>
+        <p id="push-text" role="status"></p>
+        <button id="push-enable" class="primary">Uključi obavijesti</button>
+      </section>
+
+      <h2 class="list-title">Razgovori</h2>
+      <ul id="chats" class="rows"></ul>
+      <ul class="rows">
+        <li><button class="row" data-open="create-dialog"><span class="avatar action"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></span><span class="row-text">Nova grupa</span></button></li>
+        <li><button class="row" data-open="join-dialog"><span class="avatar action"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg></span><span class="row-text">Pridruži se grupi</span></button></li>
+      </ul>
+    </div>
+  </main>
+
+  <!-- One conversation -->
+  <main id="chat" class="view" hidden>
+    <header class="bar">
+      <button id="chat-back" class="icon-button" aria-label="Natrag na razgovore"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+      <span id="chat-avatar" class="avatar small" aria-hidden="true"></span>
+      <div class="bar-text">
+        <h1 id="chat-name"></h1>
+        <p id="chat-burning" role="timer">Vatra se gasi za <strong data-countdown></strong></p>
+        <p id="chat-ended">Vatra je ugašena</p>
+      </div>
+      <button id="group-open" class="icon-button" data-open="group-dialog" aria-label="Pozovi ljude i podaci o grupi"><svg class="icon" aria-hidden="true"><use href="#i-invite"/></svg></button>
+    </header>
+
+    <section id="chat-out" class="extinguished" hidden>
       <img src="/icons/ugasena.svg" alt="" width="200" height="200">
       <p>Vatra je ugašena. Javit ćemo ti kad se upali.</p>
     </section>
 
-    <section id="burning" hidden>
-      <div class="status">
-        <h2 id="topic"></h2>
-        <p role="timer">Vatra se gasi za <strong id="countdown"></strong></p>
-      </div>
+    <section id="chat-live" hidden>
+      <p class="topic">Tema dana: <strong data-topic></strong></p>
       <ol id="messages" aria-label="Poruke" aria-live="polite" tabindex="0"></ol>
       <form id="send-form">
-        <label for="text">Tvoja poruka</label>
-        <span id="counter">0/500</span>
-        <textarea id="text" rows="2" maxlength="500" required></textarea>
-        <button class="primary">Pošalji</button>
         <p id="send-error" class="error" role="alert"></p>
+        <div class="composer">
+          <label for="text" class="visually-hidden">Tvoja poruka</label>
+          <textarea id="text" rows="1" maxlength="500" required placeholder="Poruka"></textarea>
+          <span id="counter">0/500</span>
+        </div>
+        <button class="send" aria-label="Pošalji"><svg class="icon" aria-hidden="true"><use href="#i-send"/></svg></button>
       </form>
     </section>
   </main>
 
-  <dialog id="menu" aria-labelledby="menu-title">
-    <h2 id="menu-title">Izbornik</h2>
-    <details>
-      <summary>O eksperimentu</summary>
-      <div data-info></div>
-    </details>
-    <button id="sign-out">Odjava</button>
-    <button id="delete-open">Obriši moj račun i podatke</button>
-    <button id="menu-close">Zatvori</button>
+  <dialog id="create-dialog" class="page" aria-labelledby="create-title">
+    <header class="bar">
+      <button class="icon-button" data-close aria-label="Natrag"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+      <h2 id="create-title">Nova grupa</h2>
+    </header>
+    <form id="group-create" class="page-body">
+      <label for="create-name">Naziv nove grupe</label>
+      <input id="create-name" type="text" required minlength="2" maxlength="30" autocomplete="off">
+      <label for="create-code">Šifra (najmanje 6 znakova)</label>
+      <input id="create-code" type="text" required minlength="6" maxlength="30" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="create-hint">
+      <p id="create-hint" class="hint">Vide je svi članovi grupe, pa nemoj koristiti lozinku nekog svog računa.</p>
+      <button class="primary">Napravi grupu</button>
+      <p id="group-create-error" class="error" role="alert"></p>
+    </form>
+  </dialog>
+
+  <dialog id="join-dialog" class="page" aria-labelledby="join-title">
+    <header class="bar">
+      <button class="icon-button" data-close aria-label="Natrag"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+      <h2 id="join-title">Pridruži se grupi</h2>
+    </header>
+    <form id="group-join" class="page-body">
+      <label for="join-name">Naziv grupe</label>
+      <input id="join-name" type="text" required maxlength="30" autocomplete="off">
+      <label for="join-code">Šifra grupe</label>
+      <input id="join-code" type="text" required maxlength="30" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <button class="primary">Pridruži se</button>
+      <p id="group-join-error" class="error" role="alert"></p>
+    </form>
+  </dialog>
+
+  <dialog id="group-dialog" class="page" aria-labelledby="group-title">
+    <header class="bar">
+      <button class="icon-button" data-close aria-label="Natrag"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+      <h2 id="group-title">Podaci o grupi</h2>
+    </header>
+    <div class="page-body">
+      <div class="profile">
+        <span id="group-avatar" class="avatar large" aria-hidden="true"></span>
+        <p id="group-name" class="profile-name"></p>
+        <p>Šifra grupe: <strong id="group-code"></strong></p>
+      </div>
+      <button id="invite-share" class="primary">Pošalji pozivnicu</button>
+      <p id="invite-status" role="status"></p>
+    </div>
+    <ul class="rows">
+      <li><button id="leave-open" class="row danger"><svg class="icon" aria-hidden="true"><use href="#i-exit"/></svg><span class="row-text">Izađi iz grupe</span></button></li>
+    </ul>
+  </dialog>
+
+  <dialog id="menu" class="page" aria-labelledby="menu-title">
+    <header class="bar">
+      <button class="icon-button" data-close aria-label="Natrag"><svg class="icon" aria-hidden="true"><use href="#i-back"/></svg></button>
+      <h2 id="menu-title">Izbornik</h2>
+    </header>
+    <div class="profile">
+      <span id="profile-avatar" class="avatar large" aria-hidden="true"></span>
+      <p id="profile-name" class="profile-name"></p>
+    </div>
+    <div class="rows">
+      <details>
+        <summary class="row"><svg class="icon" aria-hidden="true"><use href="#i-user"/></svg><span class="row-text">Nadimak<small>Promijeni ime koje drugi vide</small></span></summary>
+        <form id="nickname-form" class="row-body">
+          <label for="nickname">Nadimak</label>
+          <input id="nickname" type="text" required maxlength="30" autocomplete="off" aria-describedby="nickname-hint">
+          <p id="nickname-hint" class="hint">Prikazuje se uz nove poruke. Već poslane zadržavaju staro ime.</p>
+          <button class="primary">Spremi nadimak</button>
+          <p id="nickname-status" role="status"></p>
+        </form>
+      </details>
+      <div class="row"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg><span class="row-text">Obavijesti<small id="push-state"></small></span></div>
+      <div class="row-body" id="push-test-body" hidden><button id="push-test">Pošalji probnu obavijest</button></div>
+      <details>
+        <summary class="row"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg><span class="row-text">O eksperimentu<small>Što bilježimo i zašto</small></span></summary>
+        <div class="row-body" data-info></div>
+      </details>
+      <button id="sign-out" class="row"><svg class="icon" aria-hidden="true"><use href="#i-exit"/></svg><span class="row-text">Odjava</span></button>
+      <button id="delete-open" class="row danger"><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg><span class="row-text">Obriši moj račun i podatke</span></button>
+    </div>
   </dialog>
 
   <dialog id="delete-dialog" aria-labelledby="delete-title">
@@ -103,7 +222,15 @@
     <p>Trajno brišemo tvoj račun i sve zabilježene podatke o korištenju. Ovo se ne može poništiti. Poruke koje si već poslao/la nestaju kad se vatra ugasi.</p>
     <p id="delete-error" class="error" role="alert"></p>
     <button id="delete-confirm" class="primary">Da, obriši</button>
-    <button id="delete-cancel">Odustani</button>
+    <button id="delete-cancel" data-close>Odustani</button>
+  </dialog>
+
+  <dialog id="leave-dialog" aria-labelledby="leave-title">
+    <h2 id="leave-title">Izaći iz grupe <span id="leave-name"></span>?</h2>
+    <p>Više nećeš vidjeti njezine poruke. Vratiti se možeš samo sa šifrom grupe.</p>
+    <p id="leave-error" class="error" role="alert"></p>
+    <button id="leave-confirm" class="primary">Da, izađi</button>
+    <button id="leave-cancel" data-close>Odustani</button>
   </dialog>
 
   <script type="module" src="/app.js"></script>

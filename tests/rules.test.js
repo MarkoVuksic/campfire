@@ -3,7 +3,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import {
   addDoc, collection, deleteDoc, doc, getDoc, getDocs, query,
-  serverTimestamp, setDoc, Timestamp, updateDoc, where,
+  serverTimestamp, setDoc, Timestamp, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 
 const HOUR = 3600 * 1000;
@@ -34,6 +34,8 @@ beforeEach(async () => {
       await setDoc(doc(db, 'fires', id), fire);
       await setDoc(doc(db, 'fires', id, 'messages', 'm1'), { uid: 'ana', text: 'bok' });
     }
+    await setDoc(doc(db, 'groups', 'ekipa'), { name: 'Ekipa', code: 'tajna123' });
+    await setDoc(doc(db, 'users', 'ana', 'memberships', 'ekipa'), { code: 'tajna123' });
     await setDoc(doc(db, 'events', 'e-ana'), { uid: 'ana', type: 'app_open' });
   });
   ana = env.authenticatedContext('ana').firestore();
@@ -63,12 +65,22 @@ test('users: only the correct access code creates a participant', async () => {
   await assertSucceeds(setDoc(ref, user()));
 });
 
-test('users: owner can read and delete, never update; others cannot', async () => {
+test('users: owner can read and delete; others cannot', async () => {
   await assertFails(getDoc(doc(marko, 'users', 'ana')));
   await assertFails(deleteDoc(doc(marko, 'users', 'ana')));
   await assertSucceeds(getDoc(doc(ana, 'users', 'ana')));
-  await assertFails(updateDoc(doc(ana, 'users', 'ana'), { accessCode: CODE, x: 1 }));
   await assertSucceeds(deleteDoc(doc(ana, 'users', 'ana')));
+});
+
+test('users: only the owner changes the nickname, and nothing else', async () => {
+  const ref = doc(ana, 'users', 'ana');
+  await assertSucceeds(updateDoc(ref, { nickname: 'Iskra' }));
+  await assertSucceeds(updateDoc(ref, { nickname: 'x'.repeat(30) }));
+  for (const data of [
+    { nickname: '' }, { nickname: 'x'.repeat(31) }, { nickname: 5 },
+    { accessCode: 'DRUGI' }, { nickname: 'Iskra', x: 1 },
+  ]) await assertFails(updateDoc(ref, data));
+  await assertFails(updateDoc(doc(marko, 'users', 'ana'), { nickname: 'Uljez' }));
 });
 
 test('fires: participants read, nobody writes', async () => {
@@ -112,6 +124,72 @@ test('messages: nobody updates or deletes, not even the author', async () => {
   const ref = doc(ana, 'fires', 'active', 'messages', 'm1');
   await assertFails(updateDoc(ref, { text: 'novo' }));
   await assertFails(deleteDoc(ref));
+});
+
+const membership = (db, uid, groupId) => doc(db, 'users', uid, 'memberships', groupId);
+const join = (code, extra = {}) => ({ code, joinedAt: serverTimestamp(), ...extra });
+const group = (extra = {}) => ({ name: 'Faks', code: 'sifra123', createdAt: serverTimestamp(), ...extra });
+
+test('groups: joining requires the correct code', async () => {
+  const ref = membership(marko, 'marko', 'ekipa');
+  await assertFails(setDoc(ref, join('krivo123')));
+  await assertFails(setDoc(ref, join('tajna123', { extra: 1 })));
+  await assertFails(setDoc(ref, { joinedAt: serverTimestamp() }));
+  await assertFails(setDoc(membership(marko, 'marko', 'nepostojeca'), join('tajna123')));
+  await assertFails(setDoc(membership(marko, 'ana', 'ekipa'), join('tajna123')));
+  await assertFails(setDoc(membership(stranger, 'stranger', 'ekipa'), join('tajna123')));
+  await assertSucceeds(setDoc(ref, join('tajna123')));
+});
+
+test('groups: a member who leaves loses access and can rejoin with the code', async () => {
+  const groupMessages = collection(ana, 'fires', 'active', 'groups', 'ekipa', 'messages');
+  await assertFails(deleteDoc(membership(marko, 'ana', 'ekipa')));
+  await assertSucceeds(deleteDoc(membership(ana, 'ana', 'ekipa')));
+  await assertFails(getDocs(groupMessages));
+  await assertFails(getDoc(doc(ana, 'groups', 'ekipa')));
+  await assertSucceeds(setDoc(membership(ana, 'ana', 'ekipa'), join('tajna123')));
+});
+
+test('groups: only members see a group and its code', async () => {
+  await assertSucceeds(getDoc(doc(ana, 'groups', 'ekipa')));
+  await assertFails(getDoc(doc(marko, 'groups', 'ekipa')));
+  await assertFails(getDocs(collection(ana, 'groups')));
+  await assertFails(getDoc(membership(marko, 'ana', 'ekipa')));
+  await assertSucceeds(getDocs(collection(ana, 'users', 'ana', 'memberships')));
+});
+
+test('groups: a participant creates a group and joins it at once', async () => {
+  const create = (db, uid, id, data, code = data.code) => {
+    const batch = writeBatch(db);
+    batch.set(doc(db, 'groups', id), data);
+    batch.set(membership(db, uid, id), join(code));
+    return batch.commit();
+  };
+  await assertFails(create(stranger, 'stranger', 'faks', group()));
+  await assertFails(create(marko, 'marko', 'faks', group(), 'drugo123'));
+  await assertFails(create(marko, 'marko', 'Faks!', group()));
+  for (const extra of [{ name: 'F' }, { name: 'x'.repeat(31) }, { code: '12345' }, { uid: 'marko' }]) {
+    await assertFails(create(marko, 'marko', 'faks', group(extra)));
+  }
+  await assertSucceeds(create(marko, 'marko', 'faks', group()));
+  // An existing group cannot be taken over, changed or deleted.
+  await assertFails(create(marko, 'marko', 'ekipa', group()));
+  await assertFails(updateDoc(doc(ana, 'groups', 'ekipa'), { code: 'nova1234' }));
+  await assertFails(deleteDoc(doc(ana, 'groups', 'ekipa')));
+});
+
+test('groups: messages are only for members and only while the fire burns', async () => {
+  const groupMessages = (db, fireId) => collection(db, 'fires', fireId, 'groups', 'ekipa', 'messages');
+  await assertSucceeds(addDoc(groupMessages(ana, 'active'), message('active')));
+  await assertSucceeds(getDocs(groupMessages(ana, 'active')));
+  await assertFails(addDoc(groupMessages(ana, 'active'), message('active', { uid: 'marko' })));
+  await assertFails(addDoc(groupMessages(ana, 'active'), message('active', { text: '' })));
+  await assertFails(getDocs(groupMessages(marko, 'active')));
+  await assertFails(addDoc(groupMessages(marko, 'active'), message('active', { uid: 'marko' })));
+  for (const id of ['past', 'future']) {
+    await assertFails(getDocs(groupMessages(ana, id)));
+    await assertFails(addDoc(groupMessages(ana, id), message(id)));
+  }
 });
 
 test('events: participants create valid events of their own', async () => {

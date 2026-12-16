@@ -24,6 +24,43 @@ service cloud.firestore {
         && request.resource.data.accessCode == accessCode()
         && request.resource.data.consentAt == request.time
         && request.resource.data.createdAt == request.time;
+
+      // The nickname is the only thing that can be changed later.
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nickname'])
+        && request.resource.data.nickname is string
+        && request.resource.data.nickname.size() >= 1
+        && request.resource.data.nickname.size() <= 30;
+
+      // Membership in a group. Joining requires the group's code. getAfter() also covers
+      // creating a group, where the group and the first membership are written together.
+      match /memberships/{groupId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid) && isParticipant()
+          && request.resource.data.keys().hasOnly(['code', 'joinedAt'])
+          && request.resource.data.code
+            == getAfter(/databases/$(database)/documents/groups/$(groupId)).data.code
+          && request.resource.data.joinedAt == request.time;
+      }
+    }
+
+    function isMember(groupId) {
+      return exists(/databases/$(database)/documents/users/$(request.auth.uid)/memberships/$(groupId));
+    }
+
+    // Only members can read a group, so its code cannot be looked up by others.
+    match /groups/{groupId} {
+      allow get: if isParticipant() && isMember(groupId);
+      allow create: if isParticipant()
+        && groupId.matches('[a-z0-9]+(-[a-z0-9]+)*')
+        && request.resource.data.keys().hasOnly(['name', 'code', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 30
+        && request.resource.data.code is string
+        && request.resource.data.code.size() >= 6
+        && request.resource.data.code.size() <= 30
+        && request.resource.data.createdAt == request.time;
     }
 
     match /fires/{fireId} {
@@ -38,10 +75,8 @@ service cloud.firestore {
         return fire().start <= request.time && request.time < fire().end;
       }
 
-      match /messages/{messageId} {
-        allow read: if isParticipant() && isBurning();
-        allow create: if isParticipant() && isBurning()
-          && request.resource.data.keys().hasOnly(['uid', 'displayName', 'text', 'createdAt', 'expireAt'])
+      function isValidMessage() {
+        return request.resource.data.keys().hasOnly(['uid', 'displayName', 'text', 'createdAt', 'expireAt'])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.displayName is string
           && request.resource.data.displayName.size() >= 1
@@ -51,6 +86,18 @@ service cloud.firestore {
           && request.resource.data.text.size() <= 500
           && request.resource.data.createdAt == request.time
           && request.resource.data.expireAt == fire().end;
+      }
+
+      // The shared fire, open to every participant
+      match /messages/{messageId} {
+        allow read: if isParticipant() && isBurning();
+        allow create: if isParticipant() && isBurning() && isValidMessage();
+      }
+
+      // Group fires, open only to the members of the group
+      match /groups/{groupId}/messages/{messageId} {
+        allow read: if isParticipant() && isMember(groupId) && isBurning();
+        allow create: if isParticipant() && isMember(groupId) && isBurning() && isValidMessage();
       }
     }
 

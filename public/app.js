@@ -5,7 +5,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
 import {
   collection, connectFirestoreEmulator, deleteDoc, disableNetwork, doc, enableNetwork, getDoc,
-  getDocs, getFirestore, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, where, writeBatch,
+  getDocs, getFirestore, limit, onSnapshot, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch,
 } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
 import { deleteToken, getMessaging, getToken } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-messaging.js';
 
@@ -25,6 +25,9 @@ const CONFIG = {
 const FIRE_CHECK_MS = 30_000;
 const MAX_LENGTH = 500;
 const BATCH_LIMIT = 500;
+const SHARED_CHAT = { id: '', name: 'Zajednička vatra' };
+// Readable both as a name on a dark bubble and as a background for dark initials
+const PERSON_COLORS = ['#F2A541', '#7FD1AE', '#8EC5FF', '#F59AB5', '#C9B0FF', '#E8D26A', '#FF9E80'];
 const REAUTH_AFTER_MS = 4 * 60_000; // Firebase requires a sign-in newer than 5 minutes to delete an account
 
 // On localhost the app talks to the local emulators, never to the real project.
@@ -40,12 +43,20 @@ if (isLocal) {
 auth.languageCode = 'hr';
 const google = new GoogleAuthProvider();
 
+const isIos = /iPhone|iPad|iPod/.test(navigator.userAgent)
+  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isInstalled = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+
 const $ = (id) => document.getElementById(id);
 const show = (id, visible) => { $(id).hidden = !visible; };
 
 let user = null;             // signed-in participant, otherwise null
 let pendingCode = null;      // access code typed before the Google popup
 let deleting = false;
+let accessCode = null;       // experiment code, included in invitations
+let nickname = null;         // name shown with the user's messages
+let groups = [];             // the user's groups: { id, name, code }
+let chat = null;             // open conversation (a group or SHARED_CHAT), null = the list
 let fire = null;             // today's fire: { id, start, end, topic }
 let stopMessages = null;     // unsubscribe function while the fire burns
 let viewedFireId = null;     // fire_view is recorded once per fire
@@ -90,13 +101,16 @@ onAuthStateChanged(auth, async (account) => {
   pendingCode = null;
   try {
     const ref = doc(db, 'users', account.uid);
-    if (!(await getDoc(ref)).exists()) {
+    const snapshot = await getDoc(ref);
+    if (!snapshot.exists()) {
       if (code === null) {
         await signOut(auth);
         return;
       }
       await setDoc(ref, { accessCode: code, consentAt: serverTimestamp(), createdAt: serverTimestamp() });
     }
+    accessCode = snapshot.exists() ? snapshot.data().accessCode : code;
+    nickname = snapshot.data()?.nickname ?? firstName(account);
     await enter(account);
   } catch (error) {
     if (error.code === 'permission-denied') {
@@ -110,35 +124,50 @@ onAuthStateChanged(auth, async (account) => {
   }
 });
 
+function firstName(account) {
+  return (account.displayName ?? '').trim().split(/\s+/)[0].slice(0, 30) || 'Sudionik';
+}
+
 async function enter(account) {
   user = account;
   $('join-form').reset();
   $('join-error').textContent = '';
   $('join').disabled = false;
   show('welcome', false);
+  await loadGroups();
   await checkFire();
   if (!user) return;
-  show('fire', true);
+  restoreChat();
   logEvent('app_open');
   if (openedFromPush) {
     openedFromPush = false;
     logEvent('push_open');
   }
   updatePush();
+  openInvitation();
 }
 
 function leave() {
   user = null;
+  accessCode = null;
+  nickname = null;
+  groups = [];
+  chat = null;
   fire = null;
   viewedFireId = null;
   render();
   $('send-form').reset();
   updateCounter();
-  $('menu').close();
-  $('delete-dialog').close();
+  for (const dialog of document.querySelectorAll('dialog')) dialog.close();
+  if (history.state) history.replaceState(null, '');
   $('join').disabled = false;
-  show('fire', false);
-  show('welcome', true);
+  showScreen();
+}
+
+function showScreen() {
+  show('welcome', !user);
+  show('home', user && !chat);
+  show('chat', chat);
 }
 
 // ---------- Fire ----------
@@ -165,19 +194,32 @@ function render() {
   const burning = isBurning();
   show('burning', burning);
   show('out', !burning);
-  if (!burning) {
-    stopMessages?.();
-    stopMessages = null;
-    $('messages').replaceChildren();
-    return;
-  }
-  $('topic').textContent = fire.topic;
-  $('countdown').textContent = formatRemaining(fire.end.toMillis() - Date.now());
-  if (!stopMessages) listen();
+  show('chat-live', burning);
+  show('chat-burning', burning);
+  show('chat-out', !burning);
+  show('chat-ended', !burning);
+  if (!burning || !chat) closeMessages();
+  if (!burning) return;
+  const remaining = formatRemaining(fire.end.toMillis() - Date.now());
+  for (const element of document.querySelectorAll('[data-topic]')) element.textContent = fire.topic;
+  for (const element of document.querySelectorAll('[data-countdown]')) element.textContent = remaining;
+  if (chat && !stopMessages) listen();
   if (viewedFireId !== fire.id) {
     viewedFireId = fire.id;
     logEvent('fire_view');
   }
+}
+
+function messagesCollection() {
+  return chat.id
+    ? collection(db, 'fires', fire.id, 'groups', chat.id, 'messages')
+    : collection(db, 'fires', fire.id, 'messages');
+}
+
+function closeMessages() {
+  stopMessages?.();
+  stopMessages = null;
+  $('messages').replaceChildren();
 }
 
 function formatRemaining(ms) {
@@ -199,7 +241,7 @@ async function listen() {
   await enableNetwork(db);
   if (stopped) return;
 
-  const messages = query(collection(db, 'fires', fire.id, 'messages'), orderBy('createdAt'));
+  const messages = query(messagesCollection(), orderBy('createdAt'));
   unsubscribe = onSnapshot(messages, showChanges, (error) => {
     // The server decides: if it refuses, show the fire as out until the next check.
     console.error(error);
@@ -217,27 +259,62 @@ function showChanges(snapshot) {
   for (const { type, doc: message, oldIndex, newIndex } of snapshot.docChanges()) {
     if (type === 'modified' && oldIndex === newIndex) continue;
     if (oldIndex !== -1) list.children[oldIndex].remove();
-    if (newIndex !== -1) list.insertBefore(messageItem(message.data()), list.children[newIndex] ?? null);
+    if (newIndex !== -1) {
+      // A message that is still being sent has no server time yet, so it is estimated.
+      const item = messageItem(message.data({ serverTimestamps: 'estimate' }));
+      list.insertBefore(item, list.children[newIndex] ?? null);
+    }
     if (type === 'added' && message.data().uid === user.uid) ownAdded = true;
+  }
+  // Show the name only on the first of several messages in a row from the same person.
+  for (const item of list.children) {
+    const follows = item.dataset.author === item.previousElementSibling?.dataset.author;
+    item.classList.toggle('follow', follows);
+    item.firstElementChild.classList.toggle('visually-hidden', follows || item.classList.contains('own'));
   }
   if (atBottom || ownAdded) list.scrollTop = list.scrollHeight;
 }
 
-function messageItem({ uid, displayName, text }) {
+const clock = new Intl.DateTimeFormat('hr-HR', { hour: '2-digit', minute: '2-digit' });
+
+function messageItem({ uid, displayName, text, createdAt }) {
   const own = uid === user.uid;
   const item = document.createElement('li');
+  item.classList.toggle('own', own);
+  item.dataset.author = `${uid} ${displayName}`;
+  item.style.setProperty('--avatar', personColor(uid));
   const name = document.createElement('span');
-  name.className = own ? 'name visually-hidden' : 'name';
+  name.className = 'name';
   name.textContent = own ? 'Ti' : displayName;
   const body = document.createElement('p');
   body.textContent = text;
-  item.classList.toggle('own', own);
-  item.append(name, body);
+  const time = document.createElement('time');
+  time.textContent = clock.format(createdAt.toDate());
+  item.append(name, body, time);
   return item;
+}
+
+function personColor(id) {
+  const sum = [...id].reduce((total, character) => total + character.codePointAt(0), 0);
+  return PERSON_COLORS[sum % PERSON_COLORS.length];
+}
+
+function fillAvatar(element, { id, name }) {
+  if (id === SHARED_CHAT.id) {
+    const image = new Image();
+    image.src = '/icons/icon.svg';
+    image.alt = '';
+    element.replaceChildren(image);
+    return;
+  }
+  element.style.setProperty('--avatar', personColor(id));
+  element.textContent = [...name][0].toLocaleUpperCase('hr');
 }
 
 function updateCounter() {
   $('counter').textContent = `${$('text').value.length}/${MAX_LENGTH}`;
+  $('text').style.height = 'auto'; // grow with the text, up to the limit in CSS
+  $('text').style.height = `${$('text').scrollHeight}px`;
 }
 $('text').addEventListener('input', updateCounter);
 
@@ -249,9 +326,9 @@ $('send-form').addEventListener('submit', async (event) => {
 
   // The message and its event are written together, so the metrics always match.
   const batch = writeBatch(db);
-  batch.set(doc(collection(db, 'fires', fire.id, 'messages')), {
+  batch.set(doc(messagesCollection()), {
     uid: user.uid,
-    displayName: (user.displayName ?? '').trim().split(/\s+/)[0].slice(0, 50) || 'Sudionik',
+    displayName: nickname,
     text,
     createdAt: serverTimestamp(),
     expireAt: fire.end,
@@ -282,11 +359,219 @@ document.addEventListener('visibilitychange', async () => {
   logEvent('app_open');
 });
 
+// ---------- Groups ----------
+
+// "Ekipa s Faksa" -> "ekipa-s-faksa". The result is the document ID, so names are unique.
+function groupId(name) {
+  return name.toLowerCase().replaceAll('đ', 'd').normalize('NFD').replace(/\p{M}/gu, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+const membershipRef = (id) => doc(db, 'users', user.uid, 'memberships', id);
+
+async function loadGroups() {
+  const { uid } = user;
+  try {
+    const memberships = await getDocs(collection(db, 'users', uid, 'memberships'));
+    const documents = await Promise.all(memberships.docs.map(({ id }) => getDoc(doc(db, 'groups', id))));
+    if (user?.uid !== uid) return;
+    groups = documents.filter((item) => item.exists()).map((item) => ({ id: item.id, ...item.data() }));
+  } catch (error) {
+    console.error(error);
+  }
+  renderChats();
+}
+
+function renderChats() {
+  groups.sort((a, b) => a.name.localeCompare(b.name, 'hr'));
+  $('chats').replaceChildren(...[SHARED_CHAT, ...groups].map((target) => {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.className = 'row';
+    const avatar = document.createElement('span');
+    avatar.className = 'avatar';
+    avatar.ariaHidden = 'true';
+    fillAvatar(avatar, target);
+    const text = document.createElement('span');
+    text.className = 'row-text';
+    const kind = document.createElement('small');
+    kind.textContent = target.id ? 'Grupa' : 'Svi sudionici';
+    text.append(target.name, kind);
+    button.append(avatar, text);
+    button.addEventListener('click', () => openChat(target));
+    item.append(button);
+    return item;
+  }));
+}
+
+// An open conversation is a step in the browser history, so the back button and the back
+// gesture return to the list instead of closing the app.
+function openChat(target) {
+  history.pushState({ chat: target.id }, '');
+  showChat(target);
+}
+
+function restoreChat() {
+  const id = history.state?.chat;
+  showChat([SHARED_CHAT, ...groups].find((item) => item.id === id) ?? null);
+}
+
+function showChat(target) {
+  closeMessages();
+  chat = target;
+  $('group-dialog').close();
+  $('send-form').reset();
+  $('send-error').textContent = '';
+  $('invite-status').textContent = '';
+  showScreen();
+  updateCounter();
+  if (chat) {
+    $('chat-name').textContent = chat.name;
+    $('group-name').textContent = chat.name;
+    $('group-code').textContent = chat.code ?? '';
+    fillAvatar($('chat-avatar'), chat);
+    fillAvatar($('group-avatar'), chat);
+    show('group-open', chat.id);
+  }
+  render();
+}
+
+window.addEventListener('popstate', () => { if (user) restoreChat(); });
+$('chat-back').addEventListener('click', () => history.back());
+
+// Runs a group form: one request at a time, and Croatian errors instead of Firebase ones.
+function onGroupForm(formId, dialogId, deniedMessage, action) {
+  const form = $(formId);
+  const button = form.querySelector('button');
+  const error = $(`${formId}-error`);
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    error.textContent = '';
+    button.disabled = true;
+    try {
+      const joined = await action();
+      if (!groups.some(({ id }) => id === joined.id)) groups.push(joined);
+      renderChats();
+      form.reset();
+      $(dialogId).close();
+      openChat(groups.find(({ id }) => id === joined.id));
+      // Inviting people is the next step after creating a group.
+      if (formId === 'group-create') $('group-dialog').showModal();
+    } catch (failure) {
+      if (failure.code !== 'permission-denied') console.error(failure);
+      error.textContent = failure.code === 'permission-denied'
+        ? deniedMessage
+        : failure.userMessage ?? 'Nije uspjelo. Provjeri internet i pokušaj ponovno.';
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+
+onGroupForm('group-join', 'join-dialog', 'Naziv ili šifra grupe nisu točni.', async () => {
+  const id = groupId($('join-name').value);
+  const code = $('join-code').value.trim();
+  if (!id) throw Object.assign(new Error('Empty group ID'), { userMessage: 'Upiši naziv grupe.' });
+  const known = groups.find((item) => item.id === id);
+  if (!known) await setDoc(membershipRef(id), { code, joinedAt: serverTimestamp() });
+  return known ?? { id, ...(await getDoc(doc(db, 'groups', id))).data() };
+});
+
+onGroupForm('group-create', 'create-dialog', 'Grupa s tim nazivom već postoji. Odaberi drugi naziv.', async () => {
+  const name = $('create-name').value.trim();
+  const code = $('create-code').value.trim();
+  const id = groupId(name);
+  if (!id || name.length < 2) {
+    throw Object.assign(new Error('Invalid name'), { userMessage: 'Naziv mora imati barem dva znaka i sadržavati slova ili brojke.' });
+  }
+  if (code.length < 6) {
+    throw Object.assign(new Error('Short code'), { userMessage: 'Šifra mora imati najmanje 6 znakova.' });
+  }
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'groups', id), { name, code, createdAt: serverTimestamp() });
+  batch.set(membershipRef(id), { code, joinedAt: serverTimestamp() });
+  await batch.commit();
+  return { id, name, code };
+});
+
+$('leave-open').addEventListener('click', () => {
+  $('leave-name').textContent = chat.name;
+  $('leave-error').textContent = '';
+  $('leave-dialog').showModal();
+});
+$('leave-confirm').addEventListener('click', async () => {
+  const { id } = chat;
+  $('leave-error').textContent = '';
+  $('leave-confirm').disabled = true;
+  try {
+    await deleteDoc(membershipRef(id));
+    groups = groups.filter((item) => item.id !== id);
+    renderChats();
+    $('leave-dialog').close();
+    history.back();
+  } catch (error) {
+    console.error(error);
+    $('leave-error').textContent = 'Izlazak nije uspio. Provjeri internet i pokušaj ponovno.';
+  } finally {
+    $('leave-confirm').disabled = false;
+  }
+});
+
+// ---------- Invitations ----------
+
+// Codes travel after "#", which browsers never send to a server. They are also written out
+// in the text, because an app installed on an iPhone does not open links from messages.
+$('invite-share').addEventListener('click', async () => {
+  const link = `${location.origin}/#${new URLSearchParams({ kod: accessCode, grupa: chat.name, sifra: chat.code })}`;
+  const text = [
+    `Pridruži se grupi „${chat.name}“ na Campfireu!`,
+    link,
+    '',
+    `Pristupni kod: ${accessCode}`,
+    `Naziv grupe: ${chat.name}`,
+    `Šifra grupe: ${chat.code}`,
+  ].join('\n');
+  try {
+    if (navigator.share) {
+      await navigator.share({ text });
+    } else {
+      await navigator.clipboard.writeText(text);
+      $('invite-status').textContent = 'Pozivnica je kopirana. Zalijepi je u poruku.';
+    }
+  } catch (error) {
+    if (error.name === 'AbortError') return; // the user closed the share sheet
+    console.error(error);
+    $('invite-status').textContent = 'Dijeljenje nije uspjelo. Pošalji naziv i šifru grupe ručno.';
+  }
+});
+
+let invitation = null;
+
+function readInvitation() {
+  const values = new URLSearchParams(location.hash.slice(1));
+  if (!values.has('grupa')) return;
+  invitation = { name: values.get('grupa'), code: values.get('sifra') ?? '' };
+  history.replaceState(history.state, '', location.pathname); // do not leave the codes in the address bar
+  if (!user) $('access-code').value = values.get('kod') ?? '';
+  openInvitation();
+}
+
+// Joining is never automatic: the form is filled in and the user confirms it.
+function openInvitation() {
+  if (!user || !invitation) return;
+  $('join-name').value = invitation.name;
+  $('join-code').value = invitation.code;
+  invitation = null;
+  if (!$('join-dialog').open) $('join-dialog').showModal();
+}
+
+window.addEventListener('hashchange', readInvitation);
+
 // ---------- Push notifications ----------
 
 const canPush = 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window;
 let openedFromPush = new URLSearchParams(location.search).get('src') === 'push';
-if (openedFromPush) history.replaceState(null, '', location.pathname); // a reload must not count again
+if (openedFromPush) history.replaceState(history.state, '', location.pathname + location.hash); // a reload must not count again
 
 // The service worker sends this when a notification is clicked while the app is already open.
 navigator.serviceWorker?.addEventListener('message', async (event) => {
@@ -296,35 +581,49 @@ navigator.serviceWorker?.addEventListener('message', async (event) => {
 });
 
 async function updatePush() {
-  show('push', false);
-  if (!canPush) return;
-  if (Notification.permission === 'granted') {
+  if (!canPush) {
+    setPush(isIos && !isInstalled
+      ? 'Na iPhoneu obavijesti rade samo u aplikaciji otvorenoj s početnog zaslona: Dijeli → Dodaj na početni zaslon.'
+      : 'Ovaj preglednik ne podržava obavijesti.');
+  } else if (Notification.permission === 'granted') {
     try {
       await registerPush();
+      setPush('Obavijesti su uključene.', { on: true });
     } catch (error) {
       console.error(error);
-      showPush('Obavijesti nisu uključene. Pokušaj ponovno.', true);
+      setPush('Obavijesti nisu uključene. Pokušaj ponovno.', { canEnable: true });
     }
   } else if (Notification.permission === 'denied') {
-    showPush('Obavijesti su blokirane. Dopusti ih u postavkama mobitela da znaš kad se vatra upali.', false);
+    setPush('Obavijesti su blokirane. Dopusti ih u postavkama mobitela da znaš kad se vatra upali.');
   } else {
-    showPush('Uključi obavijesti da znaš kad se vatra upali.', true);
+    setPush('Uključi obavijesti da znaš kad se vatra upali.', { canEnable: true });
   }
 }
 
-function showPush(text, withButton) {
+// The state is always in the menu. The card on the main screen disappears once push works.
+function setPush(text, { on = false, canEnable = false } = {}) {
+  $('push-state').textContent = text;
   $('push-text').textContent = text;
-  show('push-enable', withButton);
-  show('push', true);
+  show('push-test-body', on);
+  show('push-enable', canEnable);
+  show('push', !on);
 }
 
 async function registerPush() {
-  // The configuration is passed in the URL so that it lives only in this file.
-  const config = encodeURIComponent(JSON.stringify(firebaseConfig));
-  await navigator.serviceWorker.register(`/firebase-messaging-sw.js?config=${config}`);
+  await navigator.serviceWorker.register('/firebase-messaging-sw.js');
   const serviceWorkerRegistration = await navigator.serviceWorker.ready;
   await getToken(getMessaging(app), { vapidKey: CONFIG.vapidKey, serviceWorkerRegistration });
 }
+
+// Shown by the phone itself, without Firebase: it tells whether the phone allows notifications.
+$('push-test').addEventListener('click', async () => {
+  const registration = await navigator.serviceWorker.ready;
+  await registration.showNotification('Probna obavijest', {
+    body: 'Ovako će izgledati obavijest kad se vatra upali.',
+    icon: '/icons/icon-192.png',
+    tag: 'proba',
+  });
+});
 
 $('push-enable').addEventListener('click', async () => {
   await Notification.requestPermission();
@@ -333,14 +632,51 @@ $('push-enable').addEventListener('click', async () => {
 
 // ---------- Menu ----------
 
-$('menu-open').addEventListener('click', () => $('menu').showModal());
-$('menu-close').addEventListener('click', () => $('menu').close());
+for (const button of document.querySelectorAll('[data-open]')) {
+  button.addEventListener('click', () => $(button.dataset.open).showModal());
+}
+for (const button of document.querySelectorAll('[data-close]')) {
+  button.addEventListener('click', () => button.closest('dialog').close());
+}
+
+function showProfile() {
+  $('profile-name').textContent = nickname;
+  fillAvatar($('profile-avatar'), { id: user.uid, name: nickname });
+}
+
+$('menu-open').addEventListener('click', () => {
+  showProfile();
+  $('nickname').value = nickname;
+  $('nickname-status').textContent = '';
+  $('menu').showModal();
+});
+$('nickname-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const button = event.target.querySelector('button');
+  const value = $('nickname').value.trim();
+  if (!value) {
+    $('nickname-status').textContent = 'Upiši nadimak.';
+    return;
+  }
+  button.disabled = true;
+  try {
+    await updateDoc(doc(db, 'users', user.uid), { nickname: value });
+    nickname = value;
+    $('nickname').value = value;
+    showProfile();
+    $('nickname-status').textContent = 'Nadimak je spremljen.';
+  } catch (error) {
+    console.error(error);
+    $('nickname-status').textContent = 'Nadimak nije spremljen. Provjeri internet i pokušaj ponovno.';
+  } finally {
+    button.disabled = false;
+  }
+});
 $('sign-out').addEventListener('click', () => signOut(auth));
 $('delete-open').addEventListener('click', () => {
   $('delete-error').textContent = '';
   $('delete-dialog').showModal();
 });
-$('delete-cancel').addEventListener('click', () => $('delete-dialog').close());
 
 $('delete-confirm').addEventListener('click', async () => {
   const account = auth.currentUser;
@@ -352,7 +688,8 @@ $('delete-confirm').addEventListener('click', async () => {
     if (Date.now() - Date.parse(account.metadata.lastSignInTime) > REAUTH_AFTER_MS) {
       await reauthenticateWithPopup(account, google);
     }
-    await deleteOwnEvents(account.uid);
+    await deleteAll(query(collection(db, 'events'), where('uid', '==', account.uid)));
+    await deleteAll(collection(db, 'users', account.uid, 'memberships'));
     await deleteDoc(doc(db, 'users', account.uid));
     if (canPush && Notification.permission === 'granted') {
       await deleteToken(getMessaging(app)).catch(console.error);
@@ -367,13 +704,12 @@ $('delete-confirm').addEventListener('click', async () => {
   }
 });
 
-async function deleteOwnEvents(uid) {
-  const own = query(collection(db, 'events'), where('uid', '==', uid), limit(BATCH_LIMIT));
+async function deleteAll(source) {
   for (;;) {
-    const snapshot = await getDocs(own);
+    const snapshot = await getDocs(query(source, limit(BATCH_LIMIT)));
     if (snapshot.empty) return;
     const batch = writeBatch(db);
-    snapshot.forEach((event) => batch.delete(event.ref));
+    snapshot.forEach((item) => batch.delete(item.ref));
     await batch.commit();
   }
 }
@@ -383,7 +719,5 @@ async function deleteOwnEvents(uid) {
 for (const target of document.querySelectorAll('[data-info]')) {
   target.append($('info-template').content.cloneNode(true));
 }
-const isIos = /iPhone|iPad|iPod/.test(navigator.userAgent)
-  || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const isInstalled = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 show('ios-hint', isIos && !isInstalled);
+readInvitation();

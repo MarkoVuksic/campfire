@@ -39,10 +39,11 @@ npx firebase deploy --only firestore:rules
 
 4. Odaberi kako se poruke trajno brišu. U oba slučaja ih od trenutka gašenja vatre sudionici ne mogu čitati, jer to provode pravila.
 
-**Plan Spark (besplatno): ručno brisanje.** Firestore TTL [traži uključenu naplatu](https://firebase.google.com/docs/firestore/pricing), pa na Sparku ne radi. Nakon svake vatre pokreni naredbu s datumom te vatre:
+**Plan Spark (besplatno): ručno brisanje.** Firestore TTL [traži uključenu naplatu](https://firebase.google.com/docs/firestore/pricing), pa na Sparku ne radi. Nakon svake vatre pokreni obje naredbe s datumom te vatre (prva briše zajedničku vatru, druga sve grupe):
 
 ```
 npx firebase firestore:delete fires/2027-01-11/messages --recursive --force
+npx firebase firestore:delete fires/2027-01-11/groups --recursive --force
 ```
 
 Metrike se pritom ne gube, jer se računaju iz kolekcije `events`.
@@ -80,6 +81,14 @@ node scripts/seed-fires.js --od 2027-01-11 --dana 5 --sati 16-22 --teme scripts/
    - naslov, npr. „Vatra je upaljena!“, i tekst, npr. „Gori samo dva sata. Pridruži se!“
    - **Target:** web aplikacija Campfire
    - **Scheduling:** datum i vrijeme iz stupca *Početak*, vremenska zona Europe/Zagreb
+
+Obavijesti se ne šalju same kad se vatra upali: bez zakazane kampanje neće stići ništa.
+
+**Ako obavijest ne stigne na mobitel:**
+1. U aplikaciji otvori izbornik (⋮) → **Obavijesti**. Mora pisati *Obavijesti su uključene*.
+2. Dodirni **Pošalji probnu obavijest**. Nju prikazuje sam mobitel, bez Firebasea. Ako se ne vidi, obavijesti su isključene u postavkama mobitela (za Campfire ili Chrome) ili je uključen način *Ne uznemiravaj*.
+3. Ako se probna vidi, a prava ne stiže, provjeri u konzoli je li kampanja objavljena (*Completed*) i je li odabrana web aplikacija Campfire. Dostava može potrajati nekoliko minuta.
+4. Na iPhoneu aplikacija mora biti otvorena s početnog zaslona, uz iOS 16.4 ili noviji.
 
 Raspored ne otkrivaj sudionicima, jer vrijeme paljenja mora ostati iznenađenje.
 
@@ -126,6 +135,17 @@ npx firebase firestore:delete --all-collections
 2. **Dijeli → Dodaj na početni zaslon → Dodaj**.
 3. Zatvori Safari i otvori Campfire **s početnog zaslona**. Tek se ondje prijavi.
 4. Dodirni **Uključi obavijesti** i dopusti ih.
+
+**Nadimak**
+- Izbornik (⋮) → **Nadimak**. Dok ga ne promijeniš, prikazuje se ime s Google računa. Već poslane poruke zadržavaju staro ime.
+
+**Grupe**
+- Na popisu razgovora dodirni **Nova grupa** i odaberi naziv i šifru (najmanje 6 znakova). Možeš biti u više grupa, sve su na popisu.
+- Iz grupe izlaziš tako da otvoriš razgovor, dodirneš ikonu osobe s plusom (gore desno) i odabereš **Izađi iz grupe**. Vratiti se možeš samo sa šifrom.
+- Za pozivanje u istom izborniku dodirni **Pošalji pozivnicu** i pošalji je npr. preko WhatsAppa.
+- Tko primi pozivnicu, otvara link i potvrđuje pridruživanje. Na iPhoneu link otvara Safari, a ne instaliranu aplikaciju, pa ondje pod **Pridruži se grupi** treba upisati naziv i šifru iz poruke.
+
+Sve grupe gore u isto vrijeme kao zajednička vatra. Metrike zbrajaju poruke iz zajedničke vatre i svih grupa.
 
 ## Lokalno testiranje
 

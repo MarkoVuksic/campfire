@@ -23,7 +23,15 @@ Ciljani korisnici su studenti i mladi (18–30) koji pratimo društvene mreže, 
 
 ## 3. Što NE radimo
 
-Grupe, pozivni linkovi, profili, avatari, slike, glasovne poruke, reakcije, uređivanje ili brisanje poruka, postavke, upozorenje o snimci zaslona, desktop prilagodba i offline rad.
+Avatari, slike, glasovne poruke, reakcije, uređivanje ili brisanje poruka, postavke, upozorenje o snimci zaslona, desktop prilagodba i offline rad.
+
+**Naknadno dodano (16. 12. 2026.): grupe.** Uz zajedničku vatru sudionik može napraviti grupu s nazivom i šifrom, pridružiti se bilo kojem broju grupa i pozvati druge porukom s linkom, nazivom i šifrom. Sve grupe gore u isto vrijeme. Iz grupe se može izaći.
+
+**Naknadno dodano: nadimak.** Sudionik u izborniku može promijeniti ime koje se prikazuje uz njegove poruke.
+
+**Naknadno promijenjeno: raspored zaslona.** Glavni zaslon je popis razgovora sa stanjem vatre na vrhu. Razgovor i izbornik otvaraju se preko cijelog zaslona, po uzoru na WhatsApp. Uz poruke se prikazuje vrijeme slanja.
+
+**Naknadno promijenjeno: obavijesti.** Service worker sam prikazuje svaku obavijest, i kad je aplikacija otvorena. U izborniku se vidi jesu li obavijesti uključene i može se prikazati probna.
 
 ## 4. Arhitektura
 
@@ -68,15 +76,28 @@ fires/{fireId}                 fireId = datum "YYYY-MM-DD"
 
 fires/{fireId}/messages/{id}
   uid: string
-  displayName: string          samo ime (npr. "Marko"), bez prezimena i e-maila
+  displayName: string          nadimak ili samo ime (npr. "Marko"), bez prezimena i e-maila
   text: string                 1–500 znakova
   createdAt: Timestamp         serverTimestamp()
   expireAt: Timestamp          = fires/{fireId}.end (za TTL)
 
 users/{uid}
   accessCode: string           pristupni kod eksperimenta
+  nickname: string             nadimak, 1–30 znakova (postoji tek nakon promjene)
   consentAt: Timestamp
   createdAt: Timestamp
+
+users/{uid}/memberships/{groupId}
+  code: string                 šifra grupe, provjeravaju je pravila
+  joinedAt: Timestamp
+
+groups/{groupId}               groupId = naziv bez dijakritika, npr. "ekipa-s-faksa"
+  name: string                 2–30 znakova
+  code: string                 6–30 znakova, čitaju je samo članovi
+  createdAt: Timestamp
+
+fires/{fireId}/groups/{groupId}/messages/{id}
+                               ista polja kao fires/{fireId}/messages
 
 events/{id}
   uid: string
@@ -91,13 +112,16 @@ U `events` se **nikad** ne zapisuje sadržaj poruke, e-mail ni ime.
 
 Pravila moraju provoditi mehanizam na poslužitelju, neovisno o klijentu. Uvijek koristi `request.time`, nikad vrijeme klijenta.
 
-- **users/{uid}:** `create` samo ako je `request.auth.uid == uid` i `accessCode` jednak konstanti u pravilima (npr. `"VATRA2026"`, mjesto za promjenu jasno označeno). Vlasnik smije čitati i brisati svoj dokument. `update` nije dopušten.
+- **users/{uid}:** `create` samo ako je `request.auth.uid == uid` i `accessCode` jednak konstanti u pravilima (npr. `"VATRA2026"`, mjesto za promjenu jasno označeno). Vlasnik smije čitati i brisati svoj dokument, a `update` je dopušten samo za polje `nickname`.
 - **Pomoćna funkcija `isParticipant()`:** korisnik je prijavljen i postoji `users/{request.auth.uid}`.
 - **fires/{fireId}:** `read` ako `isParticipant()`. `write` nikome (raspored upisuje samo skripta preko Admin SDK-a).
 - **fires/{fireId}/messages:**
   - `read` ako `isParticipant()` **i** `fire.start <= request.time < fire.end`
   - `create` ako vrijedi isto **i** `uid == request.auth.uid`, `text` je string duljine 1–500, `createdAt == request.time`, `expireAt == fire.end` i nema drugih polja
   - `update` i `delete` nikome
+- **users/{uid}/memberships:** `create` samo za sebe i samo ako je `code` jednak šifri grupe. Vlasnik smije čitati i brisati. `update` nije dopušten.
+- **groups/{groupId}:** `get` samo članovima, `create` ako `isParticipant()`. `list`, `update` i `delete` nikome.
+- **fires/{fireId}/groups/{groupId}/messages:** isto kao `messages`, uz uvjet članstva u grupi.
 - **events:** `create` ako `isParticipant()`, `uid == request.auth.uid`, `type` je jedna od dopuštenih vrijednosti i `at == request.time`. `read` i `delete` samo za vlastite zapise (potrebno za brisanje računa).
 - Sve ostalo je zabranjeno.
 
@@ -130,7 +154,7 @@ Dizajn je samo za mobitel, jedan stupac.
 ## 8. Push obavijesti
 
 - U klijentu: `getToken()` s VAPID ključem nakon što korisnik dopusti obavijesti. Token nije potrebno spremati.
-- `firebase-messaging-sw.js` prikazuje obavijest kad je aplikacija u pozadini. Klik na obavijest otvara aplikaciju s parametrom `?src=push`, a aplikacija tada zapiše događaj `push_open`.
+- `firebase-messaging-sw.js` prikazuje svaku obavijest. Klik na obavijest otvara aplikaciju s parametrom `?src=push`, a aplikacija tada zapiše događaj `push_open`.
 - Same obavijesti tim zakazuje ručno u **Firebase Console → Messaging**, za svaki termin iz rasporeda. To opiši u README-u.
 
 ## 9. Skripte (Node.js, `firebase-admin`, servisni ključ iz lokalne datoteke koja nije u gitu)
