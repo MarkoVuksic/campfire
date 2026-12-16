@@ -226,6 +226,22 @@ test('events: only own events can be read and deleted', async () => {
   await assertSucceeds(deleteDoc(doc(ana, 'events', 'e-ana')));
 });
 
+test('pushTokens: participants manage only their own devices', async () => {
+  const token = (extra = {}) => ({ uid: 'ana', updatedAt: serverTimestamp(), ...extra });
+  const ref = doc(ana, 'pushTokens', 't1');
+  await assertFails(setDoc(doc(stranger, 'pushTokens', 't1'), token({ uid: 'stranger' })));
+  await assertFails(setDoc(ref, token({ uid: 'marko' })));
+  await assertFails(setDoc(ref, token({ x: 1 })));
+  await assertSucceeds(setDoc(ref, token()));
+  await assertSucceeds(setDoc(ref, token()));
+  await assertFails(getDoc(doc(marko, 'pushTokens', 't1')));
+  await assertFails(setDoc(doc(marko, 'pushTokens', 't1'), token({ uid: 'marko' })));
+  await assertFails(deleteDoc(doc(marko, 'pushTokens', 't1')));
+  await assertFails(getDocs(collection(ana, 'pushTokens')));
+  await assertSucceeds(getDocs(query(collection(ana, 'pushTokens'), where('uid', '==', 'ana'))));
+  await assertSucceeds(deleteDoc(ref));
+});
+
 test('everything else is denied', async () => {
   await assertFails(getDoc(doc(ana, 'ostalo', 'x')));
   await assertFails(setDoc(doc(ana, 'ostalo', 'x'), { a: 1 }));

@@ -107,6 +107,17 @@ service cloud.firestore {
       }
     }
 
+    // Device address for notifications. Clients only write and delete their own; the script
+    // that sends notifications reads them with administrator rights.
+    match /pushTokens/{token} {
+      allow create, update: if isParticipant()
+        && (resource == null || isOwner(resource.data.uid))
+        && request.resource.data.keys().hasOnly(['uid', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+      allow read, delete: if isOwner(resource.data.uid);
+    }
+
     match /events/{eventId} {
       allow read, delete: if isOwner(resource.data.uid);
       allow create: if isParticipant()

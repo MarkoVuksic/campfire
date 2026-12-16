@@ -154,9 +154,10 @@ Dizajn je samo za mobitel, jedan stupac.
 
 ## 8. Push obavijesti
 
-- U klijentu: `getToken()` s VAPID ključem nakon što korisnik dopusti obavijesti. Token nije potrebno spremati.
+- U klijentu: `getToken()` s VAPID ključem nakon što korisnik dopusti obavijesti. Token se sprema u `pushTokens/{token}` (naknadno promijenjeno, potrebno za automatsko slanje).
 - `firebase-messaging-sw.js` prikazuje svaku obavijest. Klik na obavijest otvara aplikaciju s parametrom `?src=push`, a aplikacija tada zapiše događaj `push_open`.
-- Same obavijesti tim zakazuje ručno u **Firebase Console → Messaging**, za svaki termin iz rasporeda. To opiši u README-u.
+- Naknadno promijenjeno: obavijesti automatski šalje GitHub Actions skriptom `send-push.js`. Ručno slanje ostaje kao zamjena.
+- Izvorno: same obavijesti tim zakazuje ručno u **Firebase Console → Messaging**, za svaki termin iz rasporeda. To opiši u README-u.
 
 ## 9. Skripte (Node.js, `firebase-admin`, servisni ključ iz lokalne datoteke koja nije u gitu)
 

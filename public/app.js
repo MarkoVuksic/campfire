@@ -613,7 +613,9 @@ function setPush(text, { on = false, canEnable = false } = {}) {
 async function registerPush() {
   await navigator.serviceWorker.register('/firebase-messaging-sw.js');
   const serviceWorkerRegistration = await navigator.serviceWorker.ready;
-  await getToken(getMessaging(app), { vapidKey: CONFIG.vapidKey, serviceWorkerRegistration });
+  const token = await getToken(getMessaging(app), { vapidKey: CONFIG.vapidKey, serviceWorkerRegistration });
+  if (!user) return;
+  await setDoc(doc(db, 'pushTokens', token), { uid: user.uid, updatedAt: serverTimestamp() });
 }
 
 // Shown by the phone itself, without Firebase: it tells whether the phone allows notifications.
@@ -673,7 +675,26 @@ $('nickname-form').addEventListener('submit', async (event) => {
     button.disabled = false;
   }
 });
-$('sign-out').addEventListener('click', () => signOut(auth));
+// Also forget the devices, so that the next person on this phone can register it again.
+$('sign-out').addEventListener('click', async () => {
+  try {
+    await deletePushToken(auth.currentUser.uid);
+  } catch (error) {
+    console.error(error);
+  }
+  await signOut(auth);
+});
+
+async function deletePushToken(uid) {
+  if (canPush && Notification.permission === 'granted') {
+    const serviceWorkerRegistration = await navigator.serviceWorker.ready;
+    const token = await getToken(getMessaging(app), { vapidKey: CONFIG.vapidKey, serviceWorkerRegistration });
+    const ref = doc(db, 'pushTokens', token);
+    const own = query(collection(db, 'pushTokens'), where('uid', '==', uid));
+    if ((await getDocs(own)).docs.some(({ id }) => id === token)) await deleteDoc(ref);
+    await deleteToken(getMessaging(app));
+  }
+}
 $('delete-open').addEventListener('click', () => {
   $('delete-error').textContent = '';
   $('delete-dialog').showModal();
@@ -691,6 +712,7 @@ $('delete-confirm').addEventListener('click', async () => {
     }
     await deleteAll(query(collection(db, 'events'), where('uid', '==', account.uid)));
     await deleteAll(collection(db, 'users', account.uid, 'memberships'));
+    await deleteAll(query(collection(db, 'pushTokens'), where('uid', '==', account.uid)));
     await deleteDoc(doc(db, 'users', account.uid));
     if (canPush && Notification.permission === 'granted') {
       await deleteToken(getMessaging(app)).catch(console.error);

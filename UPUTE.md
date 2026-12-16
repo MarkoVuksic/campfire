@@ -77,17 +77,19 @@ node scripts/seed-fires.js --od 2027-01-11 --dana 5 --sati 16-22 --teme scripts/
 
 `--sati` je raspon u kojem se vatra može *upaliti*. Skripta ne prepisuje postojeće vatre. Ako želiš novi raspored, prvo obriši stare dokumente u `fires`.
 
-4. Za svaki redak ispisane tablice zakaži obavijest u **Firebase Console → Messaging → New campaign → Notifications**:
+4. Obavijesti šalje GitHub Actions (`.github/workflows/obavijesti.yml`). Svakih 15 minuta provjerava pali li se uskoro vatra, pričeka njezin početak i pošalje obavijest svim uređajima koji su ih uključili. Jednokratno postavljanje: sadržaj datoteke `serviceAccountKey.json` spremi kao tajnu `FIREBASE_SERVICE_ACCOUNT` (**GitHub → Settings → Secrets and variables → Actions**). Je li slanje uspjelo, piše u kartici **Actions**. GitHub katkad kasni s pokretanjem, pa obavijest može stići nešto kasnije.
+
+   **Ručna zamjena**, ako automatsko slanje zakaže: zakaži obavijest u **Firebase Console → Messaging → New campaign → Notifications**:
    - naslov, npr. „Vatra je upaljena!“, i tekst, npr. „Gori samo dva sata. Pridruži se!“
    - **Target:** web aplikacija Campfire
    - **Scheduling:** datum i vrijeme iz stupca *Početak*, vremenska zona Europe/Zagreb
 
-Obavijesti se ne šalju same kad se vatra upali: bez zakazane kampanje neće stići ništa.
+Nemoj koristiti oba načina za istu vatru, jer će sudionici dobiti dvije obavijesti.
 
 **Ako obavijest ne stigne na mobitel:**
 1. U aplikaciji otvori izbornik (⋮) → **Obavijesti**. Mora pisati *Obavijesti su uključene*.
 2. Dodirni **Pošalji probnu obavijest**. Nju prikazuje sam mobitel, bez Firebasea. Ako se ne vidi, obavijesti su isključene u postavkama mobitela (za Campfire ili Chrome) ili je uključen način *Ne uznemiravaj*.
-3. Ako se probna vidi, a prava ne stiže, provjeri u konzoli je li kampanja objavljena (*Completed*) i je li odabrana web aplikacija Campfire. Dostava može potrajati nekoliko minuta.
+3. Ako se probna vidi, a prava ne stiže, provjeri je li zadnje pokretanje u GitHub kartici **Actions** uspjelo, odnosno kod ručnog slanja je li kampanja u konzoli *Completed*. Dostava može potrajati nekoliko minuta.
 4. Na iPhoneu aplikacija mora biti otvorena s početnog zaslona, uz iOS 16.4 ili noviji.
 
 Raspored ne otkrivaj sudionicima, jer vrijeme paljenja mora ostati iznenađenje.
