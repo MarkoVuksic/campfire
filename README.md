@@ -1,178 +1,128 @@
 # Campfire
 
-Zajednički razgovor koji gori samo dva sata dnevno. Studentski prototip za kolegij Društvene mreže. Opis projekta je u [CAMPFIRE_SPEC.md](CAMPFIRE_SPEC.md).
+A group chat that burns for only two hours a day. Once a day, at a random time, the fire is lit and everyone gets a notification. When it goes out, the messages are gone for everyone.
 
-**Potrebno na računalu:** Node.js 24.12 ili noviji i, za lokalno testiranje, Java 21 ili novija. Zatim u mapi projekta:
+Team project for the **Social Networks** (*Društvene mreže*) course, Faculty of Electrical Engineering and Computing, University of Zagreb (2026/2027).
 
-```
-npm install
-```
+**Live app:** https://campfire-e5f96.firebaseapp.com (mobile only; taking part requires an access code from the team)
 
-## Postavljanje
+![Conversation list, a group chat and the extinguished fire](screenshot.png)
 
-### 1. Firebase projekt
+**Short version:** an installable web app with no framework, no build step and no server of our own. The two-hour window is not a trick in the interface. It is enforced by database security rules, so messages cannot be read or written outside it, even by calling the API directly.
 
-1. Na [console.firebase.google.com](https://console.firebase.google.com) napravi novi projekt.
-2. U **Project settings → General → Your apps** dodaj web aplikaciju (ikona `</>`).
-3. Prikazani `firebaseConfig` prepiši u konstantu `CONFIG.firebase` na vrhu datoteke `public/app.js`.
-4. Poveži mapu s projektom:
+---
 
-```
-npx firebase login
-npx firebase use --add
-```
+## The problem
 
-### 2. Google prijava
+Everything we write online is archived, and it can resurface years later in front of an employer, a relative or a stranger. So we keep following social networks and take part in them less and less. Our starting point was this claim: *the permanence and archiving of content creates a fear of exposure and participation.*
 
-1. **Authentication → Sign-in method → Google → Enable**.
-2. U **Authentication → Settings → Authorized domains** provjeri jesu li navedene domene `ID-PROJEKTA.firebaseapp.com` i `ID-PROJEKTA.web.app`. Ako koristiš vlastitu domenu, dodaj je.
+Campfire flips the default. Nothing is kept, so nobody has to wonder where a sentence will end up.
 
-### 3. Baza, pravila i brisanje poruka
+## The idea
 
-1. **Firestore Database → Create database**, način rada *Production*, lokacija u Europi.
-2. Po želji promijeni pristupni kod u `firestore.rules` (funkcija `accessCode()`, zadano `VATRA2026`).
-3. Objavi pravila:
+Three mechanisms work together:
 
-```
-npx firebase deploy --only firestore:rules
-```
+- **Synchronicity:** everyone is notified at the same moment, so the group actually gathers.
+- **Scarcity:** two hours a day make each conversation an event rather than a feed.
+- **Enclosure:** a group is open only to people who know its code.
 
-4. Odaberi kako se poruke trajno brišu. U oba slučaja ih od trenutka gašenja vatre sudionici ne mogu čitati, jer to provode pravila.
+### Tested before it was built
 
-**Plan Spark (besplatno): ručno brisanje.** Firestore TTL [traži uključenu naplatu](https://firebase.google.com/docs/firestore/pricing), pa na Sparku ne radi. Nakon svake vatre pokreni obje naredbe s datumom te vatre (prva briše zajedničku vatru, druga sve grupe):
+Before writing any code we ran the mechanism by hand in a WhatsApp group with 14 participants over three days (a *piggyback prototype*).
 
-```
-npx firebase firestore:delete fires/2027-01-11/messages --recursive --force
-npx firebase firestore:delete fires/2027-01-11/groups --recursive --force
-```
-
-Metrike se pritom ne gube, jer se računaju iz kolekcije `events`.
-
-**Plan Blaze (potrebna kartica): TTL.** U Google Cloud konzoli otvori **Firestore → Time-to-live → Create policy** i upiši kolekcijsku grupu `messages` i polje `expireAt`. Poruke se obično brišu unutar 24 sata od gašenja.
-
-### 4. Ključ za obavijesti
-
-1. **Project settings → Cloud Messaging → Web configuration → Web Push certificates → Generate key pair**.
-2. Javni ključ upiši u `CONFIG.vapidKey` u `public/app.js`.
-
-### 5. Objava aplikacije
-
-```
-npx firebase deploy --only hosting
-```
-
-Sudionicima pošalji adresu `https://ID-PROJEKTA.firebaseapp.com`. Nemoj slati `web.app`: prijava je pouzdanija kad je aplikacija na istoj domeni kao `authDomain`, osobito na iPhoneu.
-
-## Vođenje eksperimenta
-
-### 6. Raspored vatri i obavijesti
-
-1. U **Project settings → Service accounts → Generate new private key** preuzmi ključ i spremi ga u mapu projekta kao `serviceAccountKey.json`. Ta datoteka daje potpun pristup bazi: ne šalji je nikome. Git je već ignorira.
-2. Uredi `scripts/teme.txt` (jedna tema po retku, barem onoliko tema koliko ima dana).
-3. Napravi raspored:
-
-```
-node scripts/seed-fires.js --od 2027-01-11 --dana 5 --sati 16-22 --teme scripts/teme.txt
-```
-
-`--sati` je raspon u kojem se vatra može *upaliti*. Skripta ne prepisuje postojeće vatre. Ako želiš novi raspored, prvo obriši stare dokumente u `fires`.
-
-4. Za svaki redak ispisane tablice zakaži obavijest u **Firebase Console → Messaging → New campaign → Notifications**:
-   - naslov, npr. „Vatra je upaljena!“, i tekst, npr. „Gori samo dva sata. Pridruži se!“
-   - **Target:** web aplikacija Campfire
-   - **Scheduling:** datum i vrijeme iz stupca *Početak*, vremenska zona Europe/Zagreb
-
-Obavijesti se ne šalju same kad se vatra upali: bez zakazane kampanje neće stići ništa.
-
-**Ako obavijest ne stigne na mobitel:**
-1. U aplikaciji otvori izbornik (⋮) → **Obavijesti**. Mora pisati *Obavijesti su uključene*.
-2. Dodirni **Pošalji probnu obavijest**. Nju prikazuje sam mobitel, bez Firebasea. Ako se ne vidi, obavijesti su isključene u postavkama mobitela (za Campfire ili Chrome) ili je uključen način *Ne uznemiravaj*.
-3. Ako se probna vidi, a prava ne stiže, provjeri u konzoli je li kampanja objavljena (*Completed*) i je li odabrana web aplikacija Campfire. Dostava može potrajati nekoliko minuta.
-4. Na iPhoneu aplikacija mora biti otvorena s početnog zaslona, uz iOS 16.4 ili noviji.
-
-Raspored ne otkrivaj sudionicima, jer vrijeme paljenja mora ostati iznenađenje.
-
-### 7. Metrike
-
-```
-node scripts/export-metrics.js
-```
-
-Nastaju dvije datoteke, prilagođene hrvatskom Excelu (točka-zarez i decimalni zarez).
-
-`metrike-vatre.csv`, jedan redak po vatri:
-
-| Stupac | Značenje |
-|---|---|
-| `sudionika` | računi otvoreni do kraja te vatre (obrisani računi ne ulaze) |
-| `pisalo`, `udio_pisalo` | koliko ih je poslalo barem jednu poruku |
-| `poruka`, `poruka_po_aktivnom` | ukupno i prosjek po onima koji su pisali |
-| `udio_poruka_top_20_posto` | udio poruka 20 % najaktivnijih od svih sudionika, najmanje 2 osobe |
-| `medijan_min_do_prve_poruke` | minute od paljenja do prve poruke, medijan po sudioniku |
-| `poruka_prvih_15_min` | učinak teme |
-| `udio_push_open` | udio sudionika koji su za vrijeme vatre otvorili obavijest |
-
-`metrike-zadrzavanje.csv`: koliko je sudionika aktivnih na datum prve vatre bilo aktivno i na datume sljedećih. Aktivan je tko je taj dan imao barem jedan događaj.
-
-Udjeli su zapisani od 0 do 1. Događaj `app_open` bilježi se i kad se korisnik vrati u aplikaciju koja je ostala otvorena u pozadini.
-
-**Prije pravog eksperimenta** obriši podatke internog testiranja, inače će ući u metrike. Ova naredba briše cijelu bazu, uključujući raspored, pa je pokreni prije koraka 6:
-
-```
-npx firebase firestore:delete --all-collections
-```
-
-### 8. Upute za ispitanike
-
-**Android (Chrome)**
-1. Otvori poveznicu koju si dobio/la.
-2. Izbornik (⋮) → **Dodaj na početni zaslon** → **Instaliraj**.
-3. Otvori Campfire s početnog zaslona, upiši pristupni kod i prijavi se Google računom.
-4. Dodirni **Uključi obavijesti** i dopusti ih.
-
-**iPhone (iOS 16.4 ili noviji)**
-1. Otvori poveznicu u **Safariju**.
-2. **Dijeli → Dodaj na početni zaslon → Dodaj**.
-3. Zatvori Safari i otvori Campfire **s početnog zaslona**. Tek se ondje prijavi.
-4. Dodirni **Uključi obavijesti** i dopusti ih.
-
-**Nadimak**
-- Izbornik (⋮) → **Nadimak**. Dok ga ne promijeniš, prikazuje se ime s Google računa. Već poslane poruke zadržavaju staro ime.
-
-**Grupe**
-- Na popisu razgovora dodirni **Nova grupa** i odaberi naziv i šifru (najmanje 6 znakova). Možeš biti u više grupa, sve su na popisu.
-- Iz grupe izlaziš tako da otvoriš razgovor, dodirneš ikonu osobe s plusom (gore desno) i odabereš **Izađi iz grupe**. Vratiti se možeš samo sa šifrom.
-- Za pozivanje u istom izborniku dodirni **Pošalji pozivnicu** i pošalji je npr. preko WhatsAppa.
-- Tko primi pozivnicu, otvara link i potvrđuje pridruživanje. Na iPhoneu link otvara Safari, a ne instaliranu aplikaciju, pa ondje pod **Pridruži se grupi** treba upisati naziv i šifru iz poruke.
-
-Sve grupe gore u isto vrijeme kao zajednička vatra. Metrike zbrajaju poruke iz zajedničke vatre i svih grupa.
-
-## Lokalno testiranje
-
-```
-npm run test:rules     # testovi sigurnosnih pravila
-npm run emulators      # aplikacija na http://localhost:5000, sučelje emulatora na http://localhost:4000
-```
-
-Na `localhost` aplikacija uvijek koristi emulatore, nikad pravu bazu. Vatru za probu dodaj u sučelju emulatora: dokument `fires/DANAŠNJI-DATUM` (npr. `2027-01-11`) s poljima `start` i `end` (timestamp) i `topic` (string). Na isti način u Firebase konzoli možeš pomaknuti `start` i `end` za interno testiranje na mobitelima.
-
-Skripte rade i s emulatorom ako je postavljena varijabla `FIRESTORE_EMULATOR_HOST=localhost:8080`. U PowerShellu: `$env:FIRESTORE_EMULATOR_HOST = "localhost:8080"`.
-
-Obavijesti se lokalno ne mogu primati dok nije upisan VAPID ključ.
-
-## Kriteriji gotovosti
-
-„Lokalno“ znači provjereno u Chromeu s Firebase emulatorima. Ostalo tim provjerava na mobitelima nakon objave.
-
-| # | Kriterij | Lokalno | Na mobitelima |
+| Day | Topic | Wrote a message | Messages |
 |---|---|---|---|
-| 1 | Javni HTTPS link, instalacija na Android i iPhone | – | ☐ |
-| 2 | Bez točnog koda nema pristupa vatri | ✔ | ☐ |
-| 3 | Izvan vatre nema čitanja ni pisanja, ni izravno preko API-ja | ✔ (`npm run test:rules`) | – |
-| 4 | Poruka se na drugom uređaju pojavljuje unutar par sekundi | ✔ (dva preglednika) | ☐ |
-| 5 | Nakon gašenja poruke nestaju s ekrana i nisu dostupne | ✔ | ☐ |
-| 5b | Poruke su trajno obrisane iz baze (korak 3) | – | ☐ |
-| 6 | Obavijest iz konzole stiže, a klik bilježi `push_open` | djelomično (simulirana obavijest) | ☐ |
-| 7 | `events` i CSV su ispravni, podaci ostaju nakon ponovnog pokretanja | ✔ | ☐ |
-| 8 | Brisanje računa uklanja korisnikove podatke | ✔ | ☐ |
-| 9 | Stabilan rad kroz 2–3 uzastopne vatre | – | ☐ |
+| 1 | Champions League | 12/14 (86%) | 56 |
+| 2 | Love Island Adria | 11/14 (79%) | 67 |
+| 3 | University canteens | 9/14 (64%) | 43 |
+
+8 of 14 said they had written something they would not have written in an ordinary group. The topic had the strongest influence on activity, which is why the app opens every fire with a topic of the day.
+
+## What it does
+
+- **Daily fire** with a topic and a live countdown. When it reaches zero, the conversation disappears from the screen.
+- **Shared fire** for all participants, plus any number of **private groups** with a name and a code.
+- **Invitations** through the phone's share sheet, with a link that fills in the form.
+- **Nicknames** instead of profiles. Others see only the name you choose.
+- **Push notifications** on Android and iPhone.
+- **Full account deletion** from the menu, including all recorded usage data.
+
+## How to use it
+
+1. Open the link on your phone and add the app to the home screen. On an iPhone (iOS 16.4+) do this from Safari **before** signing in, otherwise notifications do not work.
+2. Open Campfire from the home screen, enter the access code and sign in with Google.
+3. Tap **Uključi obavijesti** to turn notifications on.
+4. Wait for the fire. The app does not tell you when the next one is, because that is the point.
+5. While it burns, open the shared fire or one of your groups and write. Use **Nova grupa** to create a group and the person icon in a chat to invite others or leave.
+
+The interface is in Croatian.
+
+## Built with
+
+| Part | Technology |
+|---|---|
+| App | Hand-written HTML, CSS and JavaScript (ES modules), installable as a PWA |
+| Sign-in | Firebase Authentication (Google) |
+| Database | Cloud Firestore with real-time listeners |
+| Access control | Firestore Security Rules |
+| Notifications | Firebase Cloud Messaging and a service worker |
+| Hosting | Firebase Hosting |
+| Scripts | Node.js with the Firebase Admin SDK |
+| Tests | Firebase Emulator Suite and the Node.js test runner |
+
+## How it was built
+
+1. **Ideation:** research into the causes of the problem, validation with users, choice of mechanisms.
+2. **Piggyback prototype:** the WhatsApp experiment above.
+3. **Specification:** the results turned into [CAMPFIRE_SPEC.md](CAMPFIRE_SPEC.md) (Croatian).
+4. **Implementation:** security rules and their tests first, then the interface, notifications and scripts. The code was written with the help of Claude Code.
+5. **Testing on phones**, followed by groups, nicknames and the current chat-style layout.
+
+### Details worth knowing
+
+**The server's clock decides.** Every read and write of a message is checked against the start and end of the fire with the server's time. Changing the clock on the phone does not help.
+
+**Group codes are never exposed.** Only members can read a group, and the code of somebody who wants to join is compared inside the security rules.
+
+**Metrics never touch the content.** The app records that a message was sent, not what it said. The event and the message are written together, so the counts always match.
+
+```
+public/            the app, service worker, manifest and icons
+firestore.rules    security rules
+tests/             tests of the security rules
+scripts/           fire schedule and metrics export
+```
+
+## Metrics
+
+The experiment measures whether a limited, disappearing conversation gets people to take part. For every fire, `export-metrics.js` calculates the share of participants who wrote, messages per active participant, the share of messages from the most active 20%, the median time to the first message, activity in the first 15 minutes and the response to the notification. A second file tracks how many participants from day one keep coming back. Exact definitions are in [UPUTE.md](UPUTE.md) (Croatian).
+
+## Running locally
+
+Requires Node.js 24.12+ and Java 21+.
+
+```bash
+git clone https://github.com/MarkoVuksic/campfire.git
+cd campfire
+npm install
+npm run test:rules    # security rules tests
+npm run emulators     # app on http://localhost:5000
+```
+
+On `localhost` the app always uses the emulators, never the real database. Setting up your own Firebase project and running the experiment are described step by step in [UPUTE.md](UPUTE.md) (Croatian).
+
+## Limitations
+
+- **Permanent deletion is not automatic on the free plan.** Participants lose access the moment the fire goes out, but Firestore's automatic deletion needs a paid plan, so the team deletes messages with a command.
+- **Screenshots cannot be prevented** in a web app.
+- **Notifications are scheduled by hand** in the Firebase console, because there is no server to send them.
+- **The project team can technically read messages** in the database while a fire burns. They are not end-to-end encrypted.
+
+## Team
+
+Built by Team 9:
+
+- Marko Vukšić
+- Lisian Shehu
+- Toni Ivanović
+- Jure Rončević

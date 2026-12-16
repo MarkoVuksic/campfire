@@ -61,7 +61,8 @@ firebase.json
 /scripts
   seed-fires.js     (upis rasporeda vatri, Admin SDK)
   export-metrics.js (izvoz metrika u CSV, Admin SDK)
-README.md           (koraci postavljanja na hrvatskom)
+README.md           (opis projekta)
+UPUTE.md            (koraci postavljanja na hrvatskom)
 ```
 
 Firebase konfiguraciju (`firebaseConfig`, VAPID ključ) drži u jednoj konstanti na vrhu `app.js`, s jasnim mjestom za upis.
@@ -112,7 +113,7 @@ U `events` se **nikad** ne zapisuje sadržaj poruke, e-mail ni ime.
 
 Pravila moraju provoditi mehanizam na poslužitelju, neovisno o klijentu. Uvijek koristi `request.time`, nikad vrijeme klijenta.
 
-- **users/{uid}:** `create` samo ako je `request.auth.uid == uid` i `accessCode` jednak konstanti u pravilima (npr. `"VATRA2026"`, mjesto za promjenu jasno označeno). Vlasnik smije čitati i brisati svoj dokument, a `update` je dopušten samo za polje `nickname`.
+- **users/{uid}:** `create` samo ako je `request.auth.uid == uid` i `accessCode` jednak polju `code` dokumenta `config/access` (kod nije u pravilima jer je repozitorij javan). Vlasnik smije čitati i brisati svoj dokument, a `update` je dopušten samo za polje `nickname`.
 - **Pomoćna funkcija `isParticipant()`:** korisnik je prijavljen i postoji `users/{request.auth.uid}`.
 - **fires/{fireId}:** `read` ako `isParticipant()`. `write` nikome (raspored upisuje samo skripta preko Admin SDK-a).
 - **fires/{fireId}/messages:**
@@ -200,7 +201,7 @@ Prototip je gotov kad je sve od navedenog provjereno i opisano u README-u:
 8. Brisanje računa uklanja korisnikove podatke.
 9. Aplikacija radi stabilno kroz barem 2–3 uzastopne vatre unutar tima.
 
-## 12. README (na hrvatskom) mora sadržavati
+## 12. Upute (`UPUTE.md`, na hrvatskom) moraju sadržavati
 
 1. Izradu Firebase projekta i registraciju web aplikacije.
 2. Uključivanje Google prijave i dodavanje domene hostinga u Authorized domains.

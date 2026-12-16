@@ -1,5 +1,7 @@
 node_modules/
-serviceAccountKey.json
+serviceAccountKey*.json
+scripts/teme.txt
+scripts/teme.private.bak
 *.csv
 *-debug.log
 .firebase/

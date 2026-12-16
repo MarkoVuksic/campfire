@@ -8,7 +8,7 @@ import {
 
 const HOUR = 3600 * 1000;
 const at = (offset) => Timestamp.fromMillis(Date.now() + offset);
-const CODE = 'VATRA2026';
+const CODE = 'TESTNI-KOD';
 
 let env, ana, marko, stranger, anonymous, fires;
 
@@ -29,6 +29,7 @@ beforeEach(async () => {
   };
   await env.withSecurityRulesDisabled(async (ctx) => {
     const db = ctx.firestore();
+    await setDoc(doc(db, 'config', 'access'), { code: CODE });
     for (const uid of ['ana', 'marko']) await setDoc(doc(db, 'users', uid), { accessCode: CODE });
     for (const [id, fire] of Object.entries(fires)) {
       await setDoc(doc(db, 'fires', id), fire);
@@ -63,6 +64,18 @@ test('users: only the correct access code creates a participant', async () => {
   await assertFails(setDoc(doc(stranger, 'users', 'netko'), user()));
   await assertFails(setDoc(doc(anonymous, 'users', 'stranger'), user()));
   await assertSucceeds(setDoc(ref, user()));
+});
+
+test('config: only participants read the access code, nobody changes it', async () => {
+  await assertSucceeds(getDoc(doc(ana, 'config', 'access')));
+  await assertFails(getDoc(doc(stranger, 'config', 'access')));
+  await assertFails(getDoc(doc(anonymous, 'config', 'access')));
+  await assertFails(setDoc(doc(ana, 'config', 'access'), { code: 'DRUGI' }));
+});
+
+test('users: without a configured code nobody can join', async () => {
+  await env.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore(), 'config', 'access')));
+  await assertFails(setDoc(doc(stranger, 'users', 'stranger'), user()));
 });
 
 test('users: owner can read and delete; others cannot', async () => {

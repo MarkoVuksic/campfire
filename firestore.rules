@@ -3,9 +3,10 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // >>> CHANGE THE EXPERIMENT ACCESS CODE HERE <<<
+    // The experiment access code is the field "code" of the document config/access. It is
+    // kept in the database, not here, because this file is public.
     function accessCode() {
-      return "VATRA2026";
+      return get(/databases/$(database)/documents/config/access).data.code;
     }
 
     function isOwner(uid) {
@@ -61,6 +62,11 @@ service cloud.firestore {
         && request.resource.data.code.size() >= 6
         && request.resource.data.code.size() <= 30
         && request.resource.data.createdAt == request.time;
+    }
+
+    // Participants put the current code into invitations. Nobody else can read it.
+    match /config/access {
+      allow get: if isParticipant();
     }
 
     match /fires/{fireId} {

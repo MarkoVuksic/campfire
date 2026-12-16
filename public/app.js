@@ -109,7 +109,8 @@ onAuthStateChanged(auth, async (account) => {
       }
       await setDoc(ref, { accessCode: code, consentAt: serverTimestamp(), createdAt: serverTimestamp() });
     }
-    accessCode = snapshot.exists() ? snapshot.data().accessCode : code;
+    // The code can change during the experiment, so invitations use the current one.
+    accessCode = (await getDoc(doc(db, 'config', 'access'))).data()?.code ?? '';
     nickname = snapshot.data()?.nickname ?? firstName(account);
     await enter(account);
   } catch (error) {
